@@ -1,7 +1,7 @@
-import Login from "./pages/auth/Login";
+import Dashboard from "./components/dashboard/Dashboard";
 
 function App() {
-  return <Login />;
+  return <Dashboard />;
 }
 
 export default App;

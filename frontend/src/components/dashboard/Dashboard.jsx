@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import Customers from "../customers/Customers.jsx";
+import Collections from "../collections/Collections.jsx";
 
 const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
@@ -466,6 +467,8 @@ function Dashboard() {
                 </div>
               </section>
             </>
+          ) : activeMenu === "Collections" ? (
+            <Collections />
           ) : (
             /* Other Pages - Temporary Placeholder */
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">

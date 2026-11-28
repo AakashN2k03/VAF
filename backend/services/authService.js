@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 
 export const loginUser = async (email, password) => {
-  const staff = await prisma.staff.findUnique({
+  const staff = await prisma.user.findUnique({
     where: {
       email: email,
     },

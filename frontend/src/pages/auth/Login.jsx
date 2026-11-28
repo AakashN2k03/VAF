@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { loginUser } from "../../services/authService.js";
 
 function Login({ onLoginSuccess }) {
@@ -129,15 +130,22 @@ function Login({ onLoginSuccess }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="w-full h-12 px-4 pr-16 border border-gray-300 rounded-lg outline-none text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#0D7C72] focus:ring-2 focus:ring-[#0D7C72]/10"
+                    className="w-full h-12 px-4 pr-12 border border-gray-300 rounded-lg outline-none text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#0D7C72] focus:ring-2 focus:ring-[#0D7C72]/10"
                   />
 
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-[#0D7C72]"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#0D7C72] transition"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                   >
-                    {showPassword ? "Hide" : "Show"}
+                    {showPassword ? (
+                      <EyeOff size={20} strokeWidth={1.8} />
+                    ) : (
+                      <Eye size={20} strokeWidth={1.8} />
+                    )}
                   </button>
                 </div>
               </div>

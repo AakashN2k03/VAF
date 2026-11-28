@@ -38,6 +38,19 @@ model Customer {
   collectionDay  CollectionDay
   createdById    Int
   createdBy      User          @relation(fields: [createdById], references: [id])
+  guarantees    Guarantee[]   // can have multi guarantee
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+}
+
+model Guarantee {
+  id         Int      @id @default(autoincrement())
+  name       String
+  phone      String
+  address    String?
+  relation   String?
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }

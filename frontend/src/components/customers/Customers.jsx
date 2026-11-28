@@ -1,0 +1,371 @@
+import { useEffect, useState } from "react";
+import {
+  Search,
+  Plus,
+  Eye,
+  Pencil,
+  X,
+  Phone,
+  MapPin,
+  CalendarDays,
+  Hash,
+  UserRound,
+  RefreshCw,
+} from "lucide-react";
+
+import api from "../../services/api.js";
+
+const formatDate = (date) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const formatCollectionDay = (day) => {
+  if (!day) return "—";
+
+  return day.charAt(0) + day.slice(1).toLowerCase();
+};
+
+function Customers({ onAddCustomer, onEdit }) {
+  const [customers, setCustomers] = useState([]);
+  const [query, setQuery] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch customers from backend
+  const fetchCustomers = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/api/customers");
+
+      setCustomers(response.data.data);
+    } catch (error) {
+      setError(error.response?.data?.message || "Failed to fetch customers.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  //   useEffect(() => {
+  //     fetchCustomers();
+  //   }, []);
+
+  // Search customers
+  const filteredCustomers = customers.filter((customer) => {
+    const searchText =
+      `${customer.name} ${customer.phone} ${customer.serialNo}`.toLowerCase();
+
+    return searchText.includes(query.trim().toLowerCase());
+  });
+
+  // Open customer details panel
+  const handleView = (customer) => {
+    setSelectedCustomer(customer);
+  };
+
+  // Close customer details panel
+  const closePanel = () => {
+    setSelectedCustomer(null);
+  };
+
+  // Edit customer
+  const handleEdit = (customer) => {
+    setSelectedCustomer(null);
+    onEdit?.(customer);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Search + Add Customer */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex-1 flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 h-12">
+          <Search size={19} className="text-slate-400 shrink-0" />
+
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, phone or card number"
+            className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
+          />
+        </div>
+
+        <button
+          onClick={onAddCustomer}
+          className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 h-12 rounded-xl text-sm font-semibold transition"
+        >
+          <Plus size={19} />
+          Add Customer
+        </button>
+      </div>
+
+      {/* Customer Count */}
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">
+          Total Customers:{" "}
+          <span className="font-semibold text-slate-800">
+            {customers.length}
+          </span>
+        </p>
+
+        <button
+          onClick={fetchCustomers}
+          className="flex items-center gap-2 text-sm text-slate-500 hover:text-[#0D7C72]"
+        >
+          <RefreshCw size={15} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Error */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-4 text-sm">
+          {error}
+        </div>
+      )}
+
+      {/* Customer Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[750px]">
+            <thead>
+              <tr className="text-sm text-slate-500 border-b border-slate-100">
+                <th className="px-5 py-4 font-medium">Card No.</th>
+                <th className="px-5 py-4 font-medium">Customer</th>
+                <th className="px-5 py-4 font-medium">Phone</th>
+                <th className="px-5 py-4 font-medium">Collection Day</th>
+                <th className="px-5 py-4 font-medium">Added On</th>
+                <th className="px-5 py-4 font-medium">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                    Loading customers...
+                  </td>
+                </tr>
+              ) : filteredCustomers.length > 0 ? (
+                filteredCustomers.map((customer) => (
+                  <tr
+                    key={customer.id}
+                    onClick={() => handleView(customer)}
+                    className="text-sm hover:bg-slate-50 cursor-pointer transition"
+                  >
+                    <td className="px-5 py-4 text-slate-600">
+                      {customer.serialNo}
+                    </td>
+
+                    <td className="px-5 py-4 font-semibold text-slate-800">
+                      {customer.name}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {customer.phone}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {formatCollectionDay(customer.collectionDay)}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {formatDate(customer.createdAt)}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleView(customer);
+                          }}
+                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Eye size={16} />
+                          View
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleEdit(customer);
+                          }}
+                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Pencil size={16} />
+                          Edit
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="text-center text-sm text-slate-400 py-12"
+                  >
+                    No customers found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Customer Details Side Panel */}
+      {selectedCustomer && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          {/* Background Overlay */}
+          <div
+            className="absolute inset-0 bg-slate-900/40"
+            onClick={closePanel}
+          />
+
+          {/* Side Panel */}
+          <div className="relative w-full sm:max-w-md bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
+            {/* Panel Header */}
+            <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
+              <div>
+                <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">
+                  Customer Details
+                </p>
+
+                <h2 className="text-xl font-bold text-[#10182D] mt-1">
+                  {selectedCustomer.name}
+                </h2>
+              </div>
+
+              <button
+                onClick={closePanel}
+                className="p-2 rounded-lg hover:bg-slate-100 transition"
+              >
+                <X size={20} className="text-slate-500" />
+              </button>
+            </div>
+
+            {/* Customer Profile */}
+            <div className="p-6 space-y-6">
+              <div className="bg-[#F0F9F7] rounded-2xl p-5">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-xl bg-[#0D7C72] text-white flex items-center justify-center">
+                    <UserRound size={28} />
+                  </div>
+
+                  <div>
+                    <h3 className="font-bold text-lg text-[#10182D]">
+                      {selectedCustomer.name}
+                    </h3>
+
+                    <p className="text-sm text-[#0D7C72] font-medium">
+                      {selectedCustomer.serialNo}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Information */}
+              <div>
+                <h3 className="font-semibold text-[#10182D] mb-4">
+                  Personal Information
+                </h3>
+
+                <div className="space-y-5">
+                  <div className="flex gap-3">
+                    <Phone size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Phone Number</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.phone}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <Phone size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Alternate Phone</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.alternatePhone || "Not provided"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <MapPin size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Address</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.address || "Not provided"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <CalendarDays size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Collection Day</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {formatCollectionDay(selectedCustomer.collectionDay)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <Hash size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Customer ID</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.id}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <CalendarDays size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Customer Since</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {formatDate(selectedCustomer.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="pt-5 border-t border-slate-100">
+                <button
+                  onClick={() => handleEdit(selectedCustomer)}
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white rounded-xl py-3 font-semibold text-sm transition"
+                >
+                  <Pencil size={17} />
+                  Edit Customer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default Customers;

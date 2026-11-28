@@ -15,6 +15,8 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 
+import Customers from "../customers/Customers.jsx";
+
 const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Customers", icon: Users },
@@ -205,18 +207,20 @@ function Dashboard() {
           </div>
 
           <div className="flex items-center gap-4 md:gap-6">
-            {/* Search */}
-            <div className="hidden sm:flex items-center gap-2 border border-slate-300 rounded-xl px-3.5 h-12 w-48 md:w-60">
-              <Search size={19} className="text-slate-400" />
+            {/* Search - Hidden on Customers page */}
+            {activeMenu !== "Customers" && (
+              <div className="hidden sm:flex items-center gap-2 border border-slate-300 rounded-xl px-3.5 h-12 w-48 md:w-60">
+                <Search size={19} className="text-slate-400" />
 
-              <input
-                type="text"
-                placeholder="Find a customer"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
-              />
-            </div>
+                <input
+                  type="text"
+                  placeholder="Find a customer"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
+                />
+              </div>
+            )}
 
             {/* Notifications */}
             <button
@@ -238,211 +242,242 @@ function Dashboard() {
           </div>
         </header>
 
-        {/* Dashboard Body */}
+        {/* Main Body */}
         <div className="p-5 md:p-9 space-y-7">
-          {/* Quick Actions */}
-          <section className="flex flex-wrap gap-3">
-            <button
-              onClick={() => handleAction("Add Customer")}
-              className="flex items-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 py-3.5 rounded-xl text-sm font-semibold transition"
-            >
-              <Plus size={19} />
-              Add Customer
-            </button>
-
-            <button
-              onClick={() => handleAction("Create Loan")}
-              className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 px-5 py-3.5 rounded-xl text-sm font-semibold transition"
-            >
-              <CreditCard size={19} />
-              Create Loan
-            </button>
-
-            <button
-              onClick={() => handleAction("Collect Payment")}
-              className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 px-5 py-3.5 rounded-xl text-sm font-semibold transition"
-            >
-              <DollarSign size={19} />
-              Collect Payment
-            </button>
-          </section>
-
-          {/* Summary Cards */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-            {stats.map((stat) => {
-              const Icon = stat.icon;
-
-              return (
-                <div
-                  key={stat.title}
-                  className="bg-white border border-slate-200 rounded-2xl p-6 hover:shadow-sm transition"
+          {activeMenu === "Customers" ? (
+            /* Customers Page */
+            <Customers
+              onAddCustomer={() => handleAction("Add Customer")}
+              onEdit={(customer) =>
+                handleAction(`Edit Customer: ${customer.name}`)
+              }
+            />
+          ) : activeMenu === "Dashboard" ? (
+            /* Dashboard Page */
+            <>
+              {/* Quick Actions */}
+              <section className="flex flex-wrap gap-3">
+                <button
+                  onClick={() => handleAction("Add Customer")}
+                  className="flex items-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 py-3.5 rounded-xl text-sm font-semibold transition"
                 >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm text-slate-500">{stat.title}</p>
-                    <Icon size={20} className="text-[#0D7C72]" />
-                  </div>
+                  <Plus size={19} />
+                  Add Customer
+                </button>
 
-                  <h3 className="text-2xl font-semibold text-[#10182D] mt-3">
-                    {stat.value}
-                  </h3>
+                <button
+                  onClick={() => handleAction("Create Loan")}
+                  className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 px-5 py-3.5 rounded-xl text-sm font-semibold transition"
+                >
+                  <CreditCard size={19} />
+                  Create Loan
+                </button>
 
-                  <p className="text-xs text-slate-400 mt-2">
-                    {stat.description}
-                  </p>
-                </div>
-              );
-            })}
-          </section>
+                <button
+                  onClick={() => handleAction("Collect Payment")}
+                  className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 px-5 py-3.5 rounded-xl text-sm font-semibold transition"
+                >
+                  <DollarSign size={19} />
+                  Collect Payment
+                </button>
+              </section>
 
-          {/* Collection Progress and Pending Customers */}
-          <section className="grid grid-cols-1 xl:grid-cols-[1.8fr_0.9fr] gap-5">
-            {/* Collection Progress */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6">
-              <h3 className="font-semibold text-lg mb-6">
-                Monday vs Wednesday collection
-              </h3>
+              {/* Summary Cards */}
+              <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                {stats.map((stat) => {
+                  const Icon = stat.icon;
 
-              {/* Monday */}
-              <div className="mb-7">
-                <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
-                  <span>Monday · 2 of 6 paid</span>
-                  <span className="font-semibold">₹2,000 of ₹6,000</span>
-                </div>
+                  return (
+                    <div
+                      key={stat.title}
+                      className="bg-white border border-slate-200 rounded-2xl p-6 hover:shadow-sm transition"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm text-slate-500">{stat.title}</p>
+                        <Icon size={20} className="text-[#0D7C72]" />
+                      </div>
 
-                <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="w-1/3 h-full bg-[#0D998B] rounded-full" />
-                </div>
-              </div>
+                      <h3 className="text-2xl font-semibold text-[#10182D] mt-3">
+                        {stat.value}
+                      </h3>
 
-              {/* Wednesday */}
-              <div>
-                <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
-                  <span>Wednesday · 5 of 8 paid</span>
-                  <span className="font-semibold">₹5,000 of ₹8,000</span>
-                </div>
-
-                <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="w-[62.5%] h-full bg-[#0D998B] rounded-full" />
-                </div>
-              </div>
-
-              {/* Weekly Chart Placeholder */}
-              <div className="mt-20">
-                <div className="grid grid-cols-7 gap-2 text-center text-xs text-slate-400">
-                  {["W1", "W2", "W3", "W4", "W5", "W6", "W7"].map((week) => (
-                    <span key={week}>{week}</span>
-                  ))}
-                </div>
-
-                <p className="text-xs text-slate-400 mt-3">
-                  Weekly collection progress (%)
-                </p>
-              </div>
-            </div>
-
-            {/* Pending Customers */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6">
-              <div className="flex items-center justify-between mb-5">
-                <h3 className="font-semibold text-lg">Pending customers</h3>
-                <span className="text-xs text-slate-400">
-                  {filteredCustomers.length} records
-                </span>
-              </div>
-
-              <div className="space-y-5">
-                {filteredCustomers.map((customer) => (
-                  <div
-                    key={customer.id}
-                    className="flex justify-between items-center gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {customer.name}
-                      </p>
-
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {customer.id} · {customer.day}
+                      <p className="text-xs text-slate-400 mt-2">
+                        {stat.description}
                       </p>
                     </div>
+                  );
+                })}
+              </section>
 
-                    <span
-                      className={`text-xs px-3 py-1.5 rounded-full shrink-0
-                        ${
-                          customer.status === "Late"
-                            ? "bg-red-50 text-red-600"
-                            : "bg-amber-50 text-amber-700"
-                        }`}
-                    >
-                      {customer.status}
+              {/* Collection Progress and Pending Customers */}
+              <section className="grid grid-cols-1 xl:grid-cols-[1.8fr_0.9fr] gap-5">
+                {/* Collection Progress */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-6">
+                  <h3 className="font-semibold text-lg mb-6">
+                    Monday vs Wednesday collection
+                  </h3>
+
+                  {/* Monday */}
+                  <div className="mb-7">
+                    <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
+                      <span>Monday · 2 of 6 paid</span>
+                      <span className="font-semibold">₹2,000 of ₹6,000</span>
+                    </div>
+
+                    <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-1/3 h-full bg-[#0D998B] rounded-full" />
+                    </div>
+                  </div>
+
+                  {/* Wednesday */}
+                  <div>
+                    <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
+                      <span>Wednesday · 5 of 8 paid</span>
+                      <span className="font-semibold">₹5,000 of ₹8,000</span>
+                    </div>
+
+                    <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-[62.5%] h-full bg-[#0D998B] rounded-full" />
+                    </div>
+                  </div>
+
+                  {/* Weekly Chart Placeholder */}
+                  <div className="mt-20">
+                    <div className="grid grid-cols-7 gap-2 text-center text-xs text-slate-400">
+                      {["W1", "W2", "W3", "W4", "W5", "W6", "W7"].map(
+                        (week) => (
+                          <span key={week}>{week}</span>
+                        ),
+                      )}
+                    </div>
+
+                    <p className="text-xs text-slate-400 mt-3">
+                      Weekly collection progress (%)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Pending Customers */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-6">
+                  <div className="flex items-center justify-between mb-5">
+                    <h3 className="font-semibold text-lg">Pending customers</h3>
+                    <span className="text-xs text-slate-400">
+                      {filteredCustomers.length} records
                     </span>
                   </div>
-                ))}
 
-                {filteredCustomers.length === 0 && (
-                  <p className="text-sm text-slate-400 text-center py-8">
-                    No matching customers found.
-                  </p>
-                )}
-              </div>
-            </div>
-          </section>
+                  <div className="space-y-5">
+                    {filteredCustomers.map((customer) => (
+                      <div
+                        key={customer.id}
+                        className="flex justify-between items-center gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {customer.name}
+                          </p>
 
-          {/* Recent Payments */}
-          <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="p-6 flex justify-between items-center">
-              <div>
-                <h3 className="font-semibold text-lg">Recent payments</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Latest payment transactions
-                </p>
-              </div>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            {customer.id} · {customer.day}
+                          </p>
+                        </div>
 
-              <button
-                onClick={() => setActiveMenu("Collections")}
-                className="text-sm text-[#0D7C72] font-semibold flex items-center gap-1"
-              >
-                View all <ArrowUpRight size={16} />
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left min-w-[600px]">
-                <thead className="bg-slate-50 text-xs text-slate-500">
-                  <tr>
-                    <th className="px-6 py-4 font-medium">Customer</th>
-                    <th className="px-6 py-4 font-medium">Customer ID</th>
-                    <th className="px-6 py-4 font-medium">Date</th>
-                    <th className="px-6 py-4 font-medium">Method</th>
-                    <th className="px-6 py-4 font-medium text-right">Amount</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {recentPayments.map((payment) => (
-                    <tr key={payment.id} className="text-sm">
-                      <td className="px-6 py-4 font-medium">{payment.name}</td>
-
-                      <td className="px-6 py-4 text-slate-500">{payment.id}</td>
-
-                      <td className="px-6 py-4 text-slate-500">
-                        {payment.date}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <span className="bg-slate-100 px-3 py-1 rounded-full text-xs">
-                          {payment.method}
+                        <span
+                          className={`text-xs px-3 py-1.5 rounded-full shrink-0
+                            ${
+                              customer.status === "Late"
+                                ? "bg-red-50 text-red-600"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                        >
+                          {customer.status}
                         </span>
-                      </td>
+                      </div>
+                    ))}
 
-                      <td className="px-6 py-4 text-right font-semibold">
-                        {formatCurrency(payment.amount)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    {filteredCustomers.length === 0 && (
+                      <p className="text-sm text-slate-400 text-center py-8">
+                        No matching customers found.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* Recent Payments */}
+              <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-6 flex justify-between items-center">
+                  <div>
+                    <h3 className="font-semibold text-lg">Recent payments</h3>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Latest payment transactions
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setActiveMenu("Collections")}
+                    className="text-sm text-[#0D7C72] font-semibold flex items-center gap-1"
+                  >
+                    View all <ArrowUpRight size={16} />
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left min-w-[600px]">
+                    <thead className="bg-slate-50 text-xs text-slate-500">
+                      <tr>
+                        <th className="px-6 py-4 font-medium">Customer</th>
+                        <th className="px-6 py-4 font-medium">Customer ID</th>
+                        <th className="px-6 py-4 font-medium">Date</th>
+                        <th className="px-6 py-4 font-medium">Method</th>
+                        <th className="px-6 py-4 font-medium text-right">
+                          Amount
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-100">
+                      {recentPayments.map((payment) => (
+                        <tr key={payment.id} className="text-sm">
+                          <td className="px-6 py-4 font-medium">
+                            {payment.name}
+                          </td>
+
+                          <td className="px-6 py-4 text-slate-500">
+                            {payment.id}
+                          </td>
+
+                          <td className="px-6 py-4 text-slate-500">
+                            {payment.date}
+                          </td>
+
+                          <td className="px-6 py-4">
+                            <span className="bg-slate-100 px-3 py-1 rounded-full text-xs">
+                              {payment.method}
+                            </span>
+                          </td>
+
+                          <td className="px-6 py-4 text-right font-semibold">
+                            {formatCurrency(payment.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          ) : (
+            /* Other Pages - Temporary Placeholder */
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
+              <h3 className="text-lg font-semibold text-[#10182D]">
+                {activeMenu}
+              </h3>
+              <p className="text-sm text-slate-400 mt-2">
+                This section will be implemented next.
+              </p>
             </div>
-          </section>
+          )}
         </div>
       </main>
     </div>

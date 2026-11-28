@@ -16,6 +16,7 @@ import {
 
 import api from "../../services/api.js";
 import AddCustomerModal from "./AddCustomerModal.jsx";
+import CustomerInfo from "./CustomerInfo.jsx";
 
 // Format date
 const formatDate = (date) => {
@@ -52,15 +53,18 @@ function Customers({ onEdit }) {
   // Selected customer for side panel
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
+  // Selected customer for full profile page
+  const [viewingCustomer, setViewingCustomer] = useState(null);
+
   // Loading and error states
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Add customer modal state
+  // Add customer modal
   const [showAddModal, setShowAddModal] = useState(false);
 
-  // Fetch customers from backend
+  // Fetch customers
   const fetchCustomers = async () => {
     try {
       setLoading(true);
@@ -89,14 +93,25 @@ function Customers({ onEdit }) {
     return searchText.includes(query.trim().toLowerCase());
   });
 
-  // Open customer details panel
+  // Open customer side panel
   const handleView = (customer) => {
     setSelectedCustomer(customer);
   };
 
-  // Close customer details panel
+  // Open full customer profile
+  const handleOpenProfile = (customer) => {
+    setViewingCustomer(customer);
+    setSelectedCustomer(null);
+  };
+
+  // Close customer side panel
   const closePanel = () => {
     setSelectedCustomer(null);
+  };
+
+  // Return to customer list
+  const handleBackToCustomers = () => {
+    setViewingCustomer(null);
   };
 
   // Edit customer
@@ -105,30 +120,32 @@ function Customers({ onEdit }) {
     onEdit?.(customer);
   };
 
-  // Create customer using POST API
+  // Create customer
   const handleAddCustomer = async (customerData) => {
     try {
       setError("");
       setSuccess("");
 
-      // Send customer data to backend
       const response = await api.post("/api/customers", customerData);
 
-      // Close modal after successful creation
       setShowAddModal(false);
 
-      // Show success message
       setSuccess(response.data.message || "Customer created successfully.");
 
-      // Refresh customer table
       await fetchCustomers();
     } catch (error) {
-      // Pass error back to modal
       throw new Error(
         error.response?.data?.message || "Failed to create customer.",
       );
     }
   };
+
+  // Show full profile when a customer is selected
+  if (viewingCustomer) {
+    return (
+      <CustomerInfo customer={viewingCustomer} onBack={handleBackToCustomers} />
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -191,7 +208,7 @@ function Customers({ onEdit }) {
         </button>
       </div>
 
-      {/* Error */}
+      {/* Error Message */}
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-4 text-sm">
           {error}
@@ -249,10 +266,11 @@ function Customers({ onEdit }) {
 
                     <td className="px-5 py-4">
                       <div className="flex gap-2">
+                        {/* View Button */}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleView(customer);
+                            handleOpenProfile(customer);
                           }}
                           className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
                         >
@@ -260,6 +278,7 @@ function Customers({ onEdit }) {
                           View
                         </button>
 
+                        {/* Edit Button */}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -324,6 +343,7 @@ function Customers({ onEdit }) {
 
             {/* Customer Profile */}
             <div className="p-6 space-y-6">
+              {/* Customer Header */}
               <div className="bg-[#F0F9F7] rounded-2xl p-5">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 rounded-xl bg-[#0D7C72] text-white flex items-center justify-center">
@@ -355,6 +375,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Phone Number</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.phone}
                       </p>
@@ -367,6 +388,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Alternate Phone</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.alternatePhone || "Not provided"}
                       </p>
@@ -379,6 +401,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Aadhaar Number</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {maskAadhar(selectedCustomer.aadharNumber)}
                       </p>
@@ -391,6 +414,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Address</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.address || "Not provided"}
                       </p>
@@ -403,6 +427,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Collection Day</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {formatCollectionDay(selectedCustomer.collectionDay)}
                       </p>
@@ -415,6 +440,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Customer ID</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.id}
                       </p>
@@ -427,6 +453,7 @@ function Customers({ onEdit }) {
 
                     <div>
                       <p className="text-xs text-slate-400">Customer Since</p>
+
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {formatDate(selectedCustomer.createdAt)}
                       </p>

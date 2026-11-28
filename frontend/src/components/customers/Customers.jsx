@@ -11,6 +11,7 @@ import {
   Hash,
   UserRound,
   RefreshCw,
+  CreditCard,
 } from "lucide-react";
 
 import api from "../../services/api.js";
@@ -32,6 +33,15 @@ const formatCollectionDay = (day) => {
   if (!day) return "—";
 
   return day.charAt(0) + day.slice(1).toLowerCase();
+};
+
+// Mask Aadhaar number
+const maskAadhar = (aadharNumber) => {
+  if (!aadharNumber || aadharNumber.length !== 12) {
+    return "Not available";
+  }
+
+  return `XXXX-XXXX-${aadharNumber.slice(-4)}`;
 };
 
 function Customers({ onEdit }) {
@@ -113,7 +123,7 @@ function Customers({ onEdit }) {
       // Refresh customer table
       await fetchCustomers();
     } catch (error) {
-      // Pass the error back to modal so it can display it
+      // Pass error back to modal
       throw new Error(
         error.response?.data?.message || "Failed to create customer.",
       );
@@ -339,6 +349,7 @@ function Customers({ onEdit }) {
                 </h3>
 
                 <div className="space-y-5">
+                  {/* Phone */}
                   <div className="flex gap-3">
                     <Phone size={19} className="text-slate-400 mt-0.5" />
 
@@ -350,6 +361,7 @@ function Customers({ onEdit }) {
                     </div>
                   </div>
 
+                  {/* Alternate Phone */}
                   <div className="flex gap-3">
                     <Phone size={19} className="text-slate-400 mt-0.5" />
 
@@ -361,6 +373,19 @@ function Customers({ onEdit }) {
                     </div>
                   </div>
 
+                  {/* Aadhaar */}
+                  <div className="flex gap-3">
+                    <CreditCard size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Aadhaar Number</p>
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {maskAadhar(selectedCustomer.aadharNumber)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Address */}
                   <div className="flex gap-3">
                     <MapPin size={19} className="text-slate-400 mt-0.5" />
 
@@ -372,6 +397,7 @@ function Customers({ onEdit }) {
                     </div>
                   </div>
 
+                  {/* Collection Day */}
                   <div className="flex gap-3">
                     <CalendarDays size={19} className="text-slate-400 mt-0.5" />
 
@@ -383,6 +409,7 @@ function Customers({ onEdit }) {
                     </div>
                   </div>
 
+                  {/* Customer ID */}
                   <div className="flex gap-3">
                     <Hash size={19} className="text-slate-400 mt-0.5" />
 
@@ -394,6 +421,7 @@ function Customers({ onEdit }) {
                     </div>
                   </div>
 
+                  {/* Customer Since */}
                   <div className="flex gap-3">
                     <CalendarDays size={19} className="text-slate-400 mt-0.5" />
 

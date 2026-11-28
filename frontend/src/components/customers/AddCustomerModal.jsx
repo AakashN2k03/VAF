@@ -10,6 +10,7 @@ import {
   Plus,
   Trash2,
   LoaderCircle,
+  IdCard,
 } from "lucide-react";
 
 function AddCustomerModal({ onClose, onSubmit, loading = false }) {
@@ -19,11 +20,11 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
     phone: "",
     alternatePhone: "",
     address: "",
+    aadharNumber: "",
     collectionDay: "",
   });
 
   const [guarantees, setGuarantees] = useState([]);
-
   const [error, setError] = useState("");
 
   // Handle customer input changes
@@ -33,6 +34,16 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+    }));
+  };
+
+  // Handle Aadhaar input (digits only, maximum 12)
+  const handleAadharChange = (e) => {
+    const value = e.target.value.replace(/\D/g, "").slice(0, 12);
+
+    setFormData((prev) => ({
+      ...prev,
+      aadharNumber: value,
     }));
   };
 
@@ -72,6 +83,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
       !formData.serialNo.trim() ||
       !formData.name.trim() ||
       !formData.phone.trim() ||
+      !formData.aadharNumber.trim() ||
       !formData.collectionDay
     ) {
       setError("Please fill in all required customer fields.");
@@ -88,6 +100,11 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
       !/^\d{10}$/.test(formData.alternatePhone.trim())
     ) {
       setError("Alternate phone must contain exactly 10 digits.");
+      return;
+    }
+
+    if (!/^\d{12}$/.test(formData.aadharNumber)) {
+      setError("Aadhaar number must contain exactly 12 digits.");
       return;
     }
 
@@ -111,6 +128,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
       phone: formData.phone.trim(),
       alternatePhone: formData.alternatePhone.trim() || undefined,
       address: formData.address.trim() || undefined,
+      aadharNumber: formData.aadharNumber,
       guarantees: guarantees.map((guarantee) => ({
         name: guarantee.name.trim(),
         phone: guarantee.phone.trim(),
@@ -195,6 +213,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                       value={formData.name}
                       onChange={handleChange}
                       placeholder="Enter customer name"
+                      required
                       className={`${inputClass} pl-10`}
                     />
                   </div>
@@ -219,6 +238,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                       placeholder="Enter 10-digit phone number"
                       maxLength={10}
                       inputMode="numeric"
+                      required
                       className={`${inputClass} pl-10`}
                     />
                   </div>
@@ -244,6 +264,37 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                       className={`${inputClass} pl-10`}
                     />
                   </div>
+                </div>
+
+                {/* Aadhaar Number */}
+                <div>
+                  <label className={labelClass}>
+                    Aadhaar Number <span className="text-red-500">*</span>
+                  </label>
+
+                  <div className="relative">
+                    <IdCard
+                      size={18}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                      name="aadharNumber"
+                      type="text"
+                      value={formData.aadharNumber}
+                      onChange={handleAadharChange}
+                      placeholder="Enter 12-digit Aadhaar number"
+                      maxLength={12}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      required
+                      className={`${inputClass} pl-10`}
+                    />
+                  </div>
+
+                  <p className="text-xs text-slate-400 mt-1">
+                    Enter exactly 12 digits
+                  </p>
                 </div>
 
                 {/* Address */}
@@ -283,6 +334,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                       name="collectionDay"
                       value={formData.collectionDay}
                       onChange={handleChange}
+                      required
                       className={`${inputClass} pl-10 bg-white`}
                     >
                       <option value="">Select collection day</option>
@@ -309,6 +361,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                       value={formData.serialNo}
                       onChange={handleChange}
                       placeholder="e.g. VAF-001"
+                      required
                       className={`${inputClass} pl-10`}
                     />
                   </div>

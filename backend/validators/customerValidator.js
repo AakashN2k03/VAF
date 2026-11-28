@@ -5,6 +5,9 @@ export const customerSchema = z.object({
   name: z.string().min(1, "Name is required"),
   phone: z.string().min(10, "Invalid phone number"),
   alternatePhone: z.string().optional(),
+  aadharNumber: z
+    .string()
+    .regex(/^\d{12}$/, "Aadhaar number must contain exactly 12 digits"),
   address: z.string().optional(),
   collectionDay: z.enum(["MONDAY", "WEDNESDAY"]),
 });

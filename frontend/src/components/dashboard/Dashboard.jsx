@@ -201,7 +201,6 @@ function Dashboard() {
             </button>
 
             <div>
-              <p className="text-sm text-slate-400">Home / {activeMenu}</p>
               <h2 className="text-xl font-semibold mt-0.5">{activeMenu}</h2>
             </div>
           </div>

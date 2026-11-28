@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 
 import api from "../../services/api.js";
+import AddCustomerModal from "./AddCustomerModal.jsx";
 
+// Format date
 const formatDate = (date) => {
   if (!date) return "—";
 
@@ -25,19 +27,28 @@ const formatDate = (date) => {
   });
 };
 
+// Format collection day
 const formatCollectionDay = (day) => {
   if (!day) return "—";
 
   return day.charAt(0) + day.slice(1).toLowerCase();
 };
 
-function Customers({ onAddCustomer, onEdit }) {
+function Customers({ onEdit }) {
+  // Customer data
   const [customers, setCustomers] = useState([]);
   const [query, setQuery] = useState("");
+
+  // Selected customer for side panel
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
+  // Loading and error states
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Add customer modal state
+  const [showAddModal, setShowAddModal] = useState(false);
 
   // Fetch customers from backend
   const fetchCustomers = async () => {
@@ -55,9 +66,10 @@ function Customers({ onAddCustomer, onEdit }) {
     }
   };
 
-  //   useEffect(() => {
-  //     fetchCustomers();
-  //   }, []);
+  // Fetch customers when component loads
+  useEffect(() => {
+    fetchCustomers();
+  }, []);
 
   // Search customers
   const filteredCustomers = customers.filter((customer) => {
@@ -83,6 +95,31 @@ function Customers({ onAddCustomer, onEdit }) {
     onEdit?.(customer);
   };
 
+  // Create customer using POST API
+  const handleAddCustomer = async (customerData) => {
+    try {
+      setError("");
+      setSuccess("");
+
+      // Send customer data to backend
+      const response = await api.post("/api/customers", customerData);
+
+      // Close modal after successful creation
+      setShowAddModal(false);
+
+      // Show success message
+      setSuccess(response.data.message || "Customer created successfully.");
+
+      // Refresh customer table
+      await fetchCustomers();
+    } catch (error) {
+      // Pass the error back to modal so it can display it
+      throw new Error(
+        error.response?.data?.message || "Failed to create customer.",
+      );
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Search + Add Customer */}
@@ -100,13 +137,30 @@ function Customers({ onAddCustomer, onEdit }) {
         </div>
 
         <button
-          onClick={onAddCustomer}
+          onClick={() => {
+            setSuccess("");
+            setShowAddModal(true);
+          }}
           className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 h-12 rounded-xl text-sm font-semibold transition"
         >
           <Plus size={19} />
           Add Customer
         </button>
       </div>
+
+      {/* Success Message */}
+      {success && (
+        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl p-4 text-sm">
+          <span>{success}</span>
+
+          <button
+            onClick={() => setSuccess("")}
+            className="p-1 hover:bg-emerald-100 rounded-lg"
+          >
+            <X size={17} />
+          </button>
+        </div>
+      )}
 
       {/* Customer Count */}
       <div className="flex items-center justify-between">
@@ -119,9 +173,10 @@ function Customers({ onAddCustomer, onEdit }) {
 
         <button
           onClick={fetchCustomers}
-          className="flex items-center gap-2 text-sm text-slate-500 hover:text-[#0D7C72]"
+          disabled={loading}
+          className="flex items-center gap-2 text-sm text-slate-500 hover:text-[#0D7C72] disabled:opacity-50"
         >
-          <RefreshCw size={15} />
+          <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
           Refresh
         </button>
       </div>
@@ -215,7 +270,9 @@ function Customers({ onAddCustomer, onEdit }) {
                     colSpan={6}
                     className="text-center text-sm text-slate-400 py-12"
                   >
-                    No customers found.
+                    {query
+                      ? "No customers match your search."
+                      : "No customers found."}
                   </td>
                 </tr>
               )}
@@ -275,7 +332,7 @@ function Customers({ onAddCustomer, onEdit }) {
                 </div>
               </div>
 
-              {/* Information */}
+              {/* Personal Information */}
               <div>
                 <h3 className="font-semibold text-[#10182D] mb-4">
                   Personal Information
@@ -363,6 +420,14 @@ function Customers({ onAddCustomer, onEdit }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Add Customer Modal */}
+      {showAddModal && (
+        <AddCustomerModal
+          onClose={() => setShowAddModal(false)}
+          onSubmit={handleAddCustomer}
+        />
       )}
     </div>
   );

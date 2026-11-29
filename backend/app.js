@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
 import loanRoutes from "./routes/loanRoutes.js";
+import collectionsRoutes from "./routes/collectionsRoutes.js";
 
 const app = express();
 
@@ -20,6 +21,7 @@ app.use(cookieParser());
 app.use("/api/auth", authRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/loans", loanRoutes);
+app.use("/api/collections", collectionsRoutes);
 
 app.get("/", (req, res) => {
   res.send("Finance API is running");

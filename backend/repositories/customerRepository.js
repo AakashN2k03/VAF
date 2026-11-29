@@ -35,6 +35,7 @@ export const createCustomer = async (customerData, userId) => {
 };
 
 // Get customers created by the logged-in staff member
+// Get all customers belonging to a staff member
 export const getCustomersByStaffId = async (userId) => {
   return await prisma.customer.findMany({
     where: {
@@ -54,7 +55,7 @@ export const getCustomersByStaffId = async (userId) => {
       createdAt: true,
       updatedAt: true,
 
-      // Guarantor details
+      // Fetch guarantors
       guarantees: {
         select: {
           id: true,
@@ -65,19 +66,36 @@ export const getCustomersByStaffId = async (userId) => {
         },
       },
 
-      // Current active loan
+      // Fetch all loans belonging to the customer
       loans: {
-        where: {
-          status: "ACTIVE",
+        orderBy: {
+          createdAt: "desc",
         },
+
         select: {
           id: true,
           loanNo: true,
           principalAmount: true,
+          upfrontInterestAmount: true,
+          disbursedAmount: true,
           durationWeeks: true,
+          weeklyAmount: true,
           startDate: true,
           endDate: true,
           status: true,
+          createdAt: true,
+
+          // Fetch payments for each loan
+          payments: {
+            select: {
+              amountPaid: true,
+              paymentDate: true,
+              paymentMode: true,
+            },
+            orderBy: {
+              paymentDate: "desc",
+            },
+          },
         },
       },
     },

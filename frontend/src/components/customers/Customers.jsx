@@ -38,6 +38,47 @@ const formatCollectionDay = (day) => {
   return day.charAt(0) + day.slice(1).toLowerCase();
 };
 
+// Format currency
+const formatCurrency = (amount) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
+
+// Get latest loan
+const getLatestLoan = (customer) => {
+  return customer.loans?.[0] || null;
+};
+
+// Get loan status
+const getLoanStatus = (loan) => {
+  if (!loan) return "No Loan";
+
+  switch (loan.status) {
+    case "ACTIVE":
+      return "Active";
+    case "COMPLETED":
+      return "Closed";
+    case "CANCELLED":
+      return "Cancelled";
+    default:
+      return "Unknown";
+  }
+};
+
+// Calculate pending amount
+const getPendingAmount = (loan) => {
+  if (!loan) return 0;
+
+  const totalPaid = (loan.payments || []).reduce(
+    (total, payment) => total + Number(payment.amountPaid),
+    0,
+  );
+
+  return Math.max(0, Number(loan.principalAmount) - totalPaid);
+};
+
 // Mask Aadhaar number
 const maskAadhar = (aadharNumber) => {
   if (!aadharNumber || aadharNumber.length !== 12) {
@@ -310,14 +351,15 @@ function Customers({ onEdit }) {
       {/* Customer Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left min-w-[750px]">
+          <table className="w-full text-left min-w-[950px]">
             <thead>
               <tr className="text-sm text-slate-500 border-b border-slate-100">
                 <th className="px-5 py-4 font-medium">Card No.</th>
                 <th className="px-5 py-4 font-medium">Customer</th>
                 <th className="px-5 py-4 font-medium">Phone</th>
                 <th className="px-5 py-4 font-medium">Collection Day</th>
-                <th className="px-5 py-4 font-medium">Added On</th>
+                <th className="px-5 py-4 font-medium">Loan</th>
+                <th className="px-5 py-4 font-medium">Pending Amount</th>
                 <th className="px-5 py-4 font-medium">Actions</th>
               </tr>
             </thead>
@@ -325,82 +367,109 @@ function Customers({ onEdit }) {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                  <td colSpan={7} className="text-center py-12 text-slate-400">
                     Loading customers...
                   </td>
                 </tr>
               ) : filteredCustomers.length > 0 ? (
-                filteredCustomers.map((customer) => (
-                  <tr
-                    key={customer.id}
-                    onClick={() => handleView(customer)}
-                    className="text-sm hover:bg-slate-50 cursor-pointer transition"
-                  >
-                    <td className="px-5 py-4 text-slate-600">
-                      {customer.serialNo}
-                    </td>
+                filteredCustomers.map((customer) => {
+                  const latestLoan = getLatestLoan(customer);
+                  const loanStatus = getLoanStatus(latestLoan);
+                  const pendingAmount = getPendingAmount(latestLoan);
 
-                    <td className="px-5 py-4 font-semibold text-slate-800">
-                      {customer.name}
-                    </td>
+                  const statusStyles = {
+                    Active: "bg-emerald-50 text-emerald-700",
+                    Closed: "bg-slate-100 text-slate-600",
+                    Cancelled: "bg-red-50 text-red-600",
+                    "No Loan": "bg-slate-100 text-slate-400",
+                    Unknown: "bg-amber-50 text-amber-700",
+                  };
 
-                    <td className="px-5 py-4 text-slate-600">
-                      {customer.phone}
-                    </td>
+                  return (
+                    <tr
+                      key={customer.id}
+                      onClick={() => handleView(customer)}
+                      className="text-sm hover:bg-slate-50 cursor-pointer transition"
+                    >
+                      <td className="px-5 py-4 text-slate-600">
+                        {customer.serialNo}
+                      </td>
 
-                    <td className="px-5 py-4 text-slate-600">
-                      {formatCollectionDay(customer.collectionDay)}
-                    </td>
+                      <td className="px-5 py-4 font-semibold text-slate-800">
+                        {customer.name}
+                      </td>
 
-                    <td className="px-5 py-4 text-slate-600">
-                      {formatDate(customer.createdAt)}
-                    </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {customer.phone}
+                      </td>
 
-                    <td className="px-5 py-4">
-                      <div className="flex gap-2">
-                        {/* View Button */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenProfile(customer);
-                          }}
-                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                      <td className="px-5 py-4 text-slate-600">
+                        {formatCollectionDay(customer.collectionDay)}
+                      </td>
+
+                      {/* Loan Status */}
+                      <td className="px-5 py-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                            statusStyles[loanStatus] || statusStyles.Unknown
+                          }`}
                         >
-                          <Eye size={16} />
-                          View
-                        </button>
+                          {loanStatus}
+                        </span>
+                      </td>
 
-                        {/* Edit Button */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEdit(customer);
-                          }}
-                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
-                        >
-                          <Pencil size={16} />
-                          Edit
-                        </button>
+                      {/* Pending Amount */}
+                      <td className="px-5 py-4 font-medium text-slate-800">
+                        {formatCurrency(pendingAmount)}
+                      </td>
 
-                        {/* Delete Button */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenDeleteModal(customer);
-                          }}
-                          className="flex items-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg px-3 py-2 text-sm font-medium transition"
-                        >
-                          <Trash2 size={16} />
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      {/* Actions */}
+                      <td className="px-5 py-4">
+                        <div className="flex gap-2">
+                          {/* View Button */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenProfile(customer);
+                            }}
+                            className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                          >
+                            <Eye size={16} />
+                            View
+                          </button>
+
+                          {/* Edit Button */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEdit(customer);
+                            }}
+                            className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                          >
+                            <Pencil size={16} />
+                            Edit
+                          </button>
+
+                          {/* Delete Button */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDeleteModal(customer);
+                            }}
+                            className="flex items-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                          >
+                            <Trash2 size={16} />
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="text-center text-sm text-slate-400 py-12"
                   >
                     {query

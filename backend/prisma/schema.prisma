@@ -94,21 +94,23 @@ model Guarantee {
 // --------------------
 
 model Loan {
-  id              Int           @id @default(autoincrement())
-  loanNo          String        @unique
-  principalAmount Decimal       @db.Decimal(12, 2)
-  interestRate    Decimal       @db.Decimal(5, 2)
-  durationWeeks   Int
-  startDate       DateTime
-  endDate         DateTime
-  status          LoanStatus    @default(ACTIVE)
-  customerId      Int
-  customer        Customer      @relation(fields: [customerId], references: [id])
-  createdById     Int
-  createdBy       User          @relation(fields: [createdById], references: [id])
-  payments        LoanPayment[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                    Int           @id @default(autoincrement())
+  loanNo                String        @unique
+  principalAmount       Decimal       @db.Decimal(12, 2)
+  upfrontInterestAmount Decimal       @db.Decimal(12, 2)
+  disbursedAmount       Decimal       @db.Decimal(12, 2)
+  durationWeeks         Int
+  weeklyAmount          Decimal       @db.Decimal(12, 2)
+  startDate             DateTime
+  endDate               DateTime
+  status                LoanStatus    @default(ACTIVE)
+  customerId            Int
+  customer              Customer      @relation(fields: [customerId], references: [id])
+  createdById           Int
+  createdBy             User          @relation(fields: [createdById], references: [id])
+  payments              LoanPayment[]
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
 }
 
 // --------------------

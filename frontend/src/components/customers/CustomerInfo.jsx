@@ -11,7 +11,7 @@ const formatCollectionDay = (day) => {
 };
 
 // Main Customer Info component
-function CustomerInfo({ customer, onBack }) {
+function CustomerInfo({ customer, onBack, onLoanHistory }) {
   const [activeTab, setActiveTab] = useState("overview");
 
   if (!customer) return null;
@@ -20,6 +20,7 @@ function CustomerInfo({ customer, onBack }) {
     <div className="min-h-full bg-slate-50 p-6 lg:p-9">
       {/* Back Button */}
       <button
+        type="button"
         onClick={onBack}
         className="mb-7 flex items-center gap-2 text-sm font-medium text-teal-700 hover:text-teal-900"
       >
@@ -59,6 +60,7 @@ function CustomerInfo({ customer, onBack }) {
       <div className="mb-6 flex flex-wrap gap-2">
         {/* Overview */}
         <button
+          type="button"
           onClick={() => setActiveTab("overview")}
           className={`rounded-full border px-5 py-3 text-sm font-medium transition ${
             activeTab === "overview"
@@ -71,14 +73,16 @@ function CustomerInfo({ customer, onBack }) {
 
         {/* Loan History */}
         <button
-          disabled
-          className="cursor-not-allowed rounded-full border border-slate-200 bg-white px-5 py-3 text-sm text-slate-400"
+          type="button"
+          onClick={onLoanHistory}
+          className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
         >
           Loan History
         </button>
 
         {/* Payment History */}
         <button
+          type="button"
           disabled
           className="cursor-not-allowed rounded-full border border-slate-200 bg-white px-5 py-3 text-sm text-slate-400"
         >

@@ -19,6 +19,7 @@ import api from "../../services/api.js";
 import AddCustomerModal from "./AddCustomerModal.jsx";
 import CustomerDeleteModal from "./CustomerDeleteModal.jsx";
 import CustomerInfo from "./CustomerInfo.jsx";
+import CustomerLoanHistory from "./CustomerLoanHistory.jsx";
 
 // Format date
 const formatDate = (date) => {
@@ -88,7 +89,7 @@ const maskAadhar = (aadharNumber) => {
   return `XXXX-XXXX-${aadharNumber.slice(-4)}`;
 };
 
-function Customers({ onEdit }) {
+function Customers() {
   // Customer data
   const [customers, setCustomers] = useState([]);
   const [query, setQuery] = useState("");
@@ -98,6 +99,9 @@ function Customers({ onEdit }) {
 
   // Selected customer for full profile page
   const [viewingCustomer, setViewingCustomer] = useState(null);
+
+  // Selected customer for loan history
+  const [loanHistoryCustomer, setLoanHistoryCustomer] = useState(null);
 
   // Loading and error states
   const [loading, setLoading] = useState(true);
@@ -163,6 +167,16 @@ function Customers({ onEdit }) {
     setViewingCustomer(null);
   };
 
+  // Open customer loan history
+  const handleOpenLoanHistory = () => {
+    setLoanHistoryCustomer(viewingCustomer);
+  };
+
+  // Return from loan history to customer profile
+  const handleBackFromLoanHistory = () => {
+    setLoanHistoryCustomer(null);
+  };
+
   // Open modal for editing customer
   const handleEdit = (customer) => {
     setSelectedCustomer(null);
@@ -189,23 +203,17 @@ function Customers({ onEdit }) {
       let response;
 
       if (editingCustomer) {
-        // PUT - Update existing customer
         response = await api.put(
           `/api/customers/${editingCustomer.id}`,
           customerData,
         );
       } else {
-        // POST - Create new customer
         response = await api.post("/api/customers", customerData);
       }
 
-      // Close modal after successful operation
       setShowAddModal(false);
-
-      // Clear editing customer
       setEditingCustomer(null);
 
-      // Show success message
       setSuccess(
         response.data.message ||
           (editingCustomer
@@ -213,7 +221,6 @@ function Customers({ onEdit }) {
             : "Customer created successfully."),
       );
 
-      // Refresh customer list
       await fetchCustomers();
     } catch (error) {
       throw new Error(
@@ -249,23 +256,22 @@ function Customers({ onEdit }) {
       setError("");
       setSuccess("");
 
-      // DELETE API is triggered only after confirmation
       const response = await api.delete(
         `/api/customers/${deletingCustomer.id}`,
       );
 
-      // Close the modal
       setDeletingCustomer(null);
 
-      // Close side panel if the deleted customer is selected
       if (selectedCustomer?.id === deletingCustomer.id) {
         setSelectedCustomer(null);
       }
 
-      // Show success message
+      if (viewingCustomer?.id === deletingCustomer.id) {
+        setViewingCustomer(null);
+      }
+
       setSuccess(response.data.message || "Customer deleted successfully.");
 
-      // Refresh customer list
       await fetchCustomers();
     } catch (error) {
       setDeleteError(
@@ -276,10 +282,24 @@ function Customers({ onEdit }) {
     }
   };
 
-  // Show full profile when a customer is selected
+  // Show customer loan history
+  if (loanHistoryCustomer) {
+    return (
+      <CustomerLoanHistory
+        customer={loanHistoryCustomer}
+        onBack={handleBackFromLoanHistory}
+      />
+    );
+  }
+
+  // Show full customer profile
   if (viewingCustomer) {
     return (
-      <CustomerInfo customer={viewingCustomer} onBack={handleBackToCustomers} />
+      <CustomerInfo
+        customer={viewingCustomer}
+        onBack={handleBackToCustomers}
+        onLoanHistory={handleOpenLoanHistory}
+      />
     );
   }
 
@@ -407,7 +427,6 @@ function Customers({ onEdit }) {
                         {formatCollectionDay(customer.collectionDay)}
                       </td>
 
-                      {/* Loan Status */}
                       <td className="px-5 py-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
@@ -418,15 +437,12 @@ function Customers({ onEdit }) {
                         </span>
                       </td>
 
-                      {/* Pending Amount */}
                       <td className="px-5 py-4 font-medium text-slate-800">
                         {formatCurrency(pendingAmount)}
                       </td>
 
-                      {/* Actions */}
                       <td className="px-5 py-4">
                         <div className="flex gap-2">
-                          {/* View Button */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -438,7 +454,6 @@ function Customers({ onEdit }) {
                             View
                           </button>
 
-                          {/* Edit Button */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -450,7 +465,6 @@ function Customers({ onEdit }) {
                             Edit
                           </button>
 
-                          {/* Delete Button */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -486,15 +500,12 @@ function Customers({ onEdit }) {
       {/* Customer Details Side Panel */}
       {selectedCustomer && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          {/* Background Overlay */}
           <div
             className="absolute inset-0 bg-slate-900/40"
             onClick={closePanel}
           />
 
-          {/* Side Panel */}
           <div className="relative w-full sm:max-w-md bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
-            {/* Panel Header */}
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
               <div>
                 <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">
@@ -514,9 +525,7 @@ function Customers({ onEdit }) {
               </button>
             </div>
 
-            {/* Customer Profile */}
             <div className="p-6 space-y-6">
-              {/* Customer Header */}
               <div className="bg-[#F0F9F7] rounded-2xl p-5">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 rounded-xl bg-[#0D7C72] text-white flex items-center justify-center">
@@ -535,98 +544,76 @@ function Customers({ onEdit }) {
                 </div>
               </div>
 
-              {/* Personal Information */}
               <div>
                 <h3 className="font-semibold text-[#10182D] mb-4">
                   Personal Information
                 </h3>
 
                 <div className="space-y-5">
-                  {/* Phone */}
                   <div className="flex gap-3">
                     <Phone size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Phone Number</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.phone}
                       </p>
                     </div>
                   </div>
 
-                  {/* Alternate Phone */}
                   <div className="flex gap-3">
                     <Phone size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Alternate Phone</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.alternatePhone || "Not provided"}
                       </p>
                     </div>
                   </div>
 
-                  {/* Aadhaar */}
                   <div className="flex gap-3">
                     <CreditCard size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Aadhaar Number</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {maskAadhar(selectedCustomer.aadharNumber)}
                       </p>
                     </div>
                   </div>
 
-                  {/* Address */}
                   <div className="flex gap-3">
                     <MapPin size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Address</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.address || "Not provided"}
                       </p>
                     </div>
                   </div>
 
-                  {/* Collection Day */}
                   <div className="flex gap-3">
                     <CalendarDays size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Collection Day</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {formatCollectionDay(selectedCustomer.collectionDay)}
                       </p>
                     </div>
                   </div>
 
-                  {/* Customer ID */}
                   <div className="flex gap-3">
                     <Hash size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Customer ID</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {selectedCustomer.id}
                       </p>
                     </div>
                   </div>
 
-                  {/* Customer Since */}
                   <div className="flex gap-3">
                     <CalendarDays size={19} className="text-slate-400 mt-0.5" />
-
                     <div>
                       <p className="text-xs text-slate-400">Customer Since</p>
-
                       <p className="text-sm font-medium text-slate-800 mt-1">
                         {formatDate(selectedCustomer.createdAt)}
                       </p>
@@ -635,7 +622,6 @@ function Customers({ onEdit }) {
                 </div>
               </div>
 
-              {/* Actions */}
               <div className="pt-5 border-t border-slate-100">
                 <button
                   onClick={() => handleEdit(selectedCustomer)}

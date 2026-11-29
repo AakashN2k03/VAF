@@ -69,3 +69,28 @@ export const findActiveLoanByCustomerId = async (customerId) => {
     },
   });
 };
+
+// Get all loans created by a particular staff member
+export const getLoansByStaffId = async (staffId) => {
+  return await prisma.loan.findMany({
+    where: {
+      createdById: staffId,
+    },
+
+    include: {
+      customer: {
+        select: {
+          id: true,
+          serialNo: true,
+          name: true,
+          phone: true,
+          collectionDay: true,
+        },
+      },
+    },
+
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+};

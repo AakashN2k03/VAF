@@ -17,8 +17,8 @@ function LoanRecords({ loans }) {
     const matchesTab = activeTab === "ALL" || loan.status === activeTab;
 
     const matchesSearch =
-      loan.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      loan.serialNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      loan.customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      loan.customer.serialNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
       loan.loanNo.toLowerCase().includes(searchTerm.toLowerCase());
 
     return matchesTab && matchesSearch;
@@ -110,11 +110,11 @@ function LoanRecords({ loans }) {
 
                   <td className="px-5 py-4">
                     <p className="font-semibold text-slate-800 text-sm">
-                      {loan.customer}
+                      {loan.customer.name}
                     </p>
 
                     <p className="text-xs text-slate-400 mt-1">
-                      {loan.serialNo}
+                      {loan.customer.serialNo}
                     </p>
                   </td>
 

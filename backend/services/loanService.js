@@ -2,6 +2,7 @@ import {
   createLoan,
   findCustomerById,
   findActiveLoanByCustomerId,
+  getLoansByStaffId,
 } from "../repositories/loanRepository.js";
 
 // Create a new loan
@@ -89,4 +90,9 @@ export const addLoan = async (loanData, userId, userRole) => {
     customerId: customer.id,
     createdById: userId,
   });
+};
+
+// Get all loans for a particular staff member
+export const getLoans = async (staffId) => {
+  return await getLoansByStaffId(staffId);
 };

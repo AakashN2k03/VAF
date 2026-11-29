@@ -1,0 +1,610 @@
+import { useEffect, useState } from "react";
+import {
+  Search,
+  Plus,
+  Eye,
+  Pencil,
+  Trash2,
+  X,
+  Phone,
+  MapPin,
+  CalendarDays,
+  Hash,
+  UserRound,
+  RefreshCw,
+  CreditCard,
+} from "lucide-react";
+
+import api from "../../services/api.js";
+import AddCustomerModal from "./AddCustomerModal.jsx";
+import CustomerDeleteModal from "./CustomerDeleteModal.jsx";
+import CustomerInfo from "./CustomerInfo.jsx";
+
+// Format date
+const formatDate = (date) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+// Format collection day
+const formatCollectionDay = (day) => {
+  if (!day) return "—";
+
+  return day.charAt(0) + day.slice(1).toLowerCase();
+};
+
+// Mask Aadhaar number
+const maskAadhar = (aadharNumber) => {
+  if (!aadharNumber || aadharNumber.length !== 12) {
+    return "Not available";
+  }
+
+  return `XXXX-XXXX-${aadharNumber.slice(-4)}`;
+};
+
+function Customers({ onEdit }) {
+  // Customer data
+  const [customers, setCustomers] = useState([]);
+  const [query, setQuery] = useState("");
+
+  // Selected customer for side panel
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+  // Selected customer for full profile page
+  const [viewingCustomer, setViewingCustomer] = useState(null);
+
+  // Loading and error states
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Add/Edit customer modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
+
+  // Delete customer modal
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  // Fetch customers
+  const fetchCustomers = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/api/customers");
+
+      setCustomers(response.data.data);
+    } catch (error) {
+      setError(error.response?.data?.message || "Failed to fetch customers.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch customers when component loads
+  useEffect(() => {
+    fetchCustomers();
+  }, []);
+
+  // Search customers
+  const filteredCustomers = customers.filter((customer) => {
+    const searchText =
+      `${customer.name} ${customer.phone} ${customer.serialNo}`.toLowerCase();
+
+    return searchText.includes(query.trim().toLowerCase());
+  });
+
+  // Open customer side panel
+  const handleView = (customer) => {
+    setSelectedCustomer(customer);
+  };
+
+  // Open full customer profile
+  const handleOpenProfile = (customer) => {
+    setViewingCustomer(customer);
+    setSelectedCustomer(null);
+  };
+
+  // Close customer side panel
+  const closePanel = () => {
+    setSelectedCustomer(null);
+  };
+
+  // Return to customer list
+  const handleBackToCustomers = () => {
+    setViewingCustomer(null);
+  };
+
+  // Open modal for editing customer
+  const handleEdit = (customer) => {
+    setSelectedCustomer(null);
+    setSuccess("");
+    setError("");
+    setEditingCustomer(customer);
+    setShowAddModal(true);
+  };
+
+  // Open modal for adding customer
+  const handleOpenAddModal = () => {
+    setSuccess("");
+    setError("");
+    setEditingCustomer(null);
+    setShowAddModal(true);
+  };
+
+  // Create or update customer
+  const handleAddCustomer = async (customerData) => {
+    try {
+      setError("");
+      setSuccess("");
+
+      let response;
+
+      if (editingCustomer) {
+        // PUT - Update existing customer
+        response = await api.put(
+          `/api/customers/${editingCustomer.id}`,
+          customerData,
+        );
+      } else {
+        // POST - Create new customer
+        response = await api.post("/api/customers", customerData);
+      }
+
+      // Close modal after successful operation
+      setShowAddModal(false);
+
+      // Clear editing customer
+      setEditingCustomer(null);
+
+      // Show success message
+      setSuccess(
+        response.data.message ||
+          (editingCustomer
+            ? "Customer updated successfully."
+            : "Customer created successfully."),
+      );
+
+      // Refresh customer list
+      await fetchCustomers();
+    } catch (error) {
+      throw new Error(
+        error.response?.data?.message ||
+          (editingCustomer
+            ? "Failed to update customer."
+            : "Failed to create customer."),
+      );
+    }
+  };
+
+  // Open delete confirmation modal
+  const handleOpenDeleteModal = (customer) => {
+    setDeleteError("");
+    setDeletingCustomer(customer);
+  };
+
+  // Close delete confirmation modal
+  const handleCloseDeleteModal = () => {
+    if (deleteLoading) return;
+
+    setDeletingCustomer(null);
+    setDeleteError("");
+  };
+
+  // Delete customer after confirmation
+  const handleDeleteCustomer = async () => {
+    if (!deletingCustomer || deleteLoading) return;
+
+    try {
+      setDeleteLoading(true);
+      setDeleteError("");
+      setError("");
+      setSuccess("");
+
+      // DELETE API is triggered only after confirmation
+      const response = await api.delete(
+        `/api/customers/${deletingCustomer.id}`,
+      );
+
+      // Close the modal
+      setDeletingCustomer(null);
+
+      // Close side panel if the deleted customer is selected
+      if (selectedCustomer?.id === deletingCustomer.id) {
+        setSelectedCustomer(null);
+      }
+
+      // Show success message
+      setSuccess(response.data.message || "Customer deleted successfully.");
+
+      // Refresh customer list
+      await fetchCustomers();
+    } catch (error) {
+      setDeleteError(
+        error.response?.data?.message || "Failed to delete customer.",
+      );
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  // Show full profile when a customer is selected
+  if (viewingCustomer) {
+    return (
+      <CustomerInfo customer={viewingCustomer} onBack={handleBackToCustomers} />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Search + Add Customer */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex-1 flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 h-12">
+          <Search size={19} className="text-slate-400 shrink-0" />
+
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, phone or card number"
+            className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
+          />
+        </div>
+
+        <button
+          onClick={handleOpenAddModal}
+          className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 h-12 rounded-xl text-sm font-semibold transition"
+        >
+          <Plus size={19} />
+          Add Customer
+        </button>
+      </div>
+
+      {/* Success Message */}
+      {success && (
+        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl p-4 text-sm">
+          <span>{success}</span>
+
+          <button
+            onClick={() => setSuccess("")}
+            className="p-1 hover:bg-emerald-100 rounded-lg"
+          >
+            <X size={17} />
+          </button>
+        </div>
+      )}
+
+      {/* Customer Count */}
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">
+          Total Customers:{" "}
+          <span className="font-semibold text-slate-800">
+            {customers.length}
+          </span>
+        </p>
+
+        <button
+          onClick={fetchCustomers}
+          disabled={loading}
+          className="flex items-center gap-2 text-sm text-slate-500 hover:text-[#0D7C72] disabled:opacity-50"
+        >
+          <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-4 text-sm">
+          {error}
+        </div>
+      )}
+
+      {/* Customer Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left min-w-[750px]">
+            <thead>
+              <tr className="text-sm text-slate-500 border-b border-slate-100">
+                <th className="px-5 py-4 font-medium">Card No.</th>
+                <th className="px-5 py-4 font-medium">Customer</th>
+                <th className="px-5 py-4 font-medium">Phone</th>
+                <th className="px-5 py-4 font-medium">Collection Day</th>
+                <th className="px-5 py-4 font-medium">Added On</th>
+                <th className="px-5 py-4 font-medium">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                    Loading customers...
+                  </td>
+                </tr>
+              ) : filteredCustomers.length > 0 ? (
+                filteredCustomers.map((customer) => (
+                  <tr
+                    key={customer.id}
+                    onClick={() => handleView(customer)}
+                    className="text-sm hover:bg-slate-50 cursor-pointer transition"
+                  >
+                    <td className="px-5 py-4 text-slate-600">
+                      {customer.serialNo}
+                    </td>
+
+                    <td className="px-5 py-4 font-semibold text-slate-800">
+                      {customer.name}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {customer.phone}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {formatCollectionDay(customer.collectionDay)}
+                    </td>
+
+                    <td className="px-5 py-4 text-slate-600">
+                      {formatDate(customer.createdAt)}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <div className="flex gap-2">
+                        {/* View Button */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenProfile(customer);
+                          }}
+                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Eye size={16} />
+                          View
+                        </button>
+
+                        {/* Edit Button */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleEdit(customer);
+                          }}
+                          className="flex items-center gap-2 border border-slate-300 hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Pencil size={16} />
+                          Edit
+                        </button>
+
+                        {/* Delete Button */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenDeleteModal(customer);
+                          }}
+                          className="flex items-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Trash2 size={16} />
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="text-center text-sm text-slate-400 py-12"
+                  >
+                    {query
+                      ? "No customers match your search."
+                      : "No customers found."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Customer Details Side Panel */}
+      {selectedCustomer && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          {/* Background Overlay */}
+          <div
+            className="absolute inset-0 bg-slate-900/40"
+            onClick={closePanel}
+          />
+
+          {/* Side Panel */}
+          <div className="relative w-full sm:max-w-md bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
+            {/* Panel Header */}
+            <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
+              <div>
+                <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">
+                  Customer Details
+                </p>
+
+                <h2 className="text-xl font-bold text-[#10182D] mt-1">
+                  {selectedCustomer.name}
+                </h2>
+              </div>
+
+              <button
+                onClick={closePanel}
+                className="p-2 rounded-lg hover:bg-slate-100 transition"
+              >
+                <X size={20} className="text-slate-500" />
+              </button>
+            </div>
+
+            {/* Customer Profile */}
+            <div className="p-6 space-y-6">
+              {/* Customer Header */}
+              <div className="bg-[#F0F9F7] rounded-2xl p-5">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-xl bg-[#0D7C72] text-white flex items-center justify-center">
+                    <UserRound size={28} />
+                  </div>
+
+                  <div>
+                    <h3 className="font-bold text-lg text-[#10182D]">
+                      {selectedCustomer.name}
+                    </h3>
+
+                    <p className="text-sm text-[#0D7C72] font-medium">
+                      {selectedCustomer.serialNo}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Personal Information */}
+              <div>
+                <h3 className="font-semibold text-[#10182D] mb-4">
+                  Personal Information
+                </h3>
+
+                <div className="space-y-5">
+                  {/* Phone */}
+                  <div className="flex gap-3">
+                    <Phone size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Phone Number</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.phone}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Alternate Phone */}
+                  <div className="flex gap-3">
+                    <Phone size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Alternate Phone</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.alternatePhone || "Not provided"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Aadhaar */}
+                  <div className="flex gap-3">
+                    <CreditCard size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Aadhaar Number</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {maskAadhar(selectedCustomer.aadharNumber)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Address */}
+                  <div className="flex gap-3">
+                    <MapPin size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Address</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.address || "Not provided"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Collection Day */}
+                  <div className="flex gap-3">
+                    <CalendarDays size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Collection Day</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {formatCollectionDay(selectedCustomer.collectionDay)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Customer ID */}
+                  <div className="flex gap-3">
+                    <Hash size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Customer ID</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {selectedCustomer.id}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Customer Since */}
+                  <div className="flex gap-3">
+                    <CalendarDays size={19} className="text-slate-400 mt-0.5" />
+
+                    <div>
+                      <p className="text-xs text-slate-400">Customer Since</p>
+
+                      <p className="text-sm font-medium text-slate-800 mt-1">
+                        {formatDate(selectedCustomer.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="pt-5 border-t border-slate-100">
+                <button
+                  onClick={() => handleEdit(selectedCustomer)}
+                  className="w-full flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white rounded-xl py-3 font-semibold text-sm transition"
+                >
+                  <Pencil size={17} />
+                  Edit Customer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add/Edit Customer Modal */}
+      {showAddModal && (
+        <AddCustomerModal
+          editingCustomer={editingCustomer}
+          onClose={() => {
+            setShowAddModal(false);
+            setEditingCustomer(null);
+          }}
+          onSubmit={handleAddCustomer}
+        />
+      )}
+
+      {/* Delete Customer Confirmation Modal */}
+      {deletingCustomer && (
+        <CustomerDeleteModal
+          customer={deletingCustomer}
+          onClose={handleCloseDeleteModal}
+          onConfirm={handleDeleteCustomer}
+          loading={deleteLoading}
+          error={deleteError}
+        />
+      )}
+    </div>
+  );
+}
+
+export default Customers;

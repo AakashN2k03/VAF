@@ -17,6 +17,7 @@ import {
 
 import Customers from "../customers/Customers.jsx";
 import Collections from "../collections/Collections.jsx";
+import Loans from "../loans/Loans.jsx";
 
 const menuItems = [
   { name: "Dashboard", icon: LayoutDashboard },
@@ -467,6 +468,8 @@ function Dashboard() {
                 </div>
               </section>
             </>
+          ) : activeMenu === "Loans" ? (
+            <Loans />
           ) : activeMenu === "Collections" ? (
             <Collections />
           ) : (

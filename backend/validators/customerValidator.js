@@ -13,6 +13,7 @@ export const customerSchema = z.object({
   guarantees: z
     .array(
       z.object({
+        id: z.number().optional(),
         name: z.string().min(1, "Guarantor name is required"),
         phone: z
           .string()

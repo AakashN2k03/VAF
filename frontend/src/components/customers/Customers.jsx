@@ -61,8 +61,9 @@ function Customers({ onEdit }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Add customer modal
+  // Add/Edit customer modal
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
 
   // Fetch customers
   const fetchCustomers = async () => {
@@ -114,28 +115,64 @@ function Customers({ onEdit }) {
     setViewingCustomer(null);
   };
 
-  // Edit customer
+  // Open modal for editing customer
   const handleEdit = (customer) => {
     setSelectedCustomer(null);
-    onEdit?.(customer);
+    setSuccess("");
+    setError("");
+    setEditingCustomer(customer);
+    setShowAddModal(true);
   };
 
-  // Create customer
+  // Open modal for adding customer
+  const handleOpenAddModal = () => {
+    setSuccess("");
+    setError("");
+    setEditingCustomer(null);
+    setShowAddModal(true);
+  };
+
+  // Create or update customer
   const handleAddCustomer = async (customerData) => {
     try {
       setError("");
       setSuccess("");
 
-      const response = await api.post("/api/customers", customerData);
+      let response;
 
+      if (editingCustomer) {
+        // PUT - Update existing customer
+        response = await api.put(
+          `/api/customers/${editingCustomer.id}`,
+          customerData,
+        );
+      } else {
+        // POST - Create new customer
+        response = await api.post("/api/customers", customerData);
+      }
+
+      // Close modal after successful operation
       setShowAddModal(false);
 
-      setSuccess(response.data.message || "Customer created successfully.");
+      // Clear editing customer
+      setEditingCustomer(null);
 
+      // Show success message
+      setSuccess(
+        response.data.message ||
+          (editingCustomer
+            ? "Customer updated successfully."
+            : "Customer created successfully."),
+      );
+
+      // Refresh customer list
       await fetchCustomers();
     } catch (error) {
       throw new Error(
-        error.response?.data?.message || "Failed to create customer.",
+        error.response?.data?.message ||
+          (editingCustomer
+            ? "Failed to update customer."
+            : "Failed to create customer."),
       );
     }
   };
@@ -164,10 +201,7 @@ function Customers({ onEdit }) {
         </div>
 
         <button
-          onClick={() => {
-            setSuccess("");
-            setShowAddModal(true);
-          }}
+          onClick={handleOpenAddModal}
           className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-5 h-12 rounded-xl text-sm font-semibold transition"
         >
           <Plus size={19} />
@@ -477,10 +511,14 @@ function Customers({ onEdit }) {
         </div>
       )}
 
-      {/* Add Customer Modal */}
+      {/* Add/Edit Customer Modal */}
       {showAddModal && (
         <AddCustomerModal
-          onClose={() => setShowAddModal(false)}
+          editingCustomer={editingCustomer}
+          onClose={() => {
+            setShowAddModal(false);
+            setEditingCustomer(null);
+          }}
           onSubmit={handleAddCustomer}
         />
       )}

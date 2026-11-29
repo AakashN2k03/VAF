@@ -11,20 +11,38 @@ import {
   Trash2,
   LoaderCircle,
   IdCard,
+  Pencil,
 } from "lucide-react";
 
-function AddCustomerModal({ onClose, onSubmit, loading = false }) {
+function AddCustomerModal({
+  onClose,
+  onSubmit,
+  loading = false,
+  editingCustomer = null,
+}) {
+  const isEditing = Boolean(editingCustomer);
+
   const [formData, setFormData] = useState({
-    serialNo: "",
-    name: "",
-    phone: "",
-    alternatePhone: "",
-    address: "",
-    aadharNumber: "",
-    collectionDay: "",
+    serialNo: editingCustomer?.serialNo || "",
+    name: editingCustomer?.name || "",
+    phone: editingCustomer?.phone || "",
+    alternatePhone: editingCustomer?.alternatePhone || "",
+    address: editingCustomer?.address || "",
+    aadharNumber: editingCustomer?.aadharNumber || "",
+    collectionDay: editingCustomer?.collectionDay || "",
   });
 
-  const [guarantees, setGuarantees] = useState([]);
+  // Prefill existing guarantors when editing
+  const [guarantees, setGuarantees] = useState(
+    (editingCustomer?.guarantees || []).map((guarantee) => ({
+      id: guarantee.id, // Preserve existing database ID
+      name: guarantee.name || "",
+      phone: guarantee.phone || "",
+      relation: guarantee.relation || "",
+      address: guarantee.address || "",
+    })),
+  );
+
   const [error, setError] = useState("");
 
   // Handle customer input changes
@@ -130,6 +148,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
       address: formData.address.trim() || undefined,
       aadharNumber: formData.aadharNumber,
       guarantees: guarantees.map((guarantee) => ({
+        id: guarantee.id, // Send ID for existing guarantors
         name: guarantee.name.trim(),
         phone: guarantee.phone.trim(),
         relation: guarantee.relation || undefined,
@@ -140,7 +159,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
     try {
       await onSubmit(customerData);
     } catch (err) {
-      setError(err.message || "Failed to create customer.");
+      setError(err.message || "Failed to save customer.");
     }
   };
 
@@ -168,10 +187,13 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
 
             <div>
               <h2 className="text-xl font-semibold text-[#102A35]">
-                Add Customer
+                {isEditing ? "Edit Customer" : "Add Customer"}
               </h2>
+
               <p className="text-sm text-slate-400 mt-0.5">
-                Enter customer and guarantor details
+                {isEditing
+                  ? "Update customer and guarantor details"
+                  : "Enter customer and guarantor details"}
               </p>
             </div>
           </div>
@@ -409,7 +431,7 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
               <div className="space-y-4">
                 {guarantees.map((guarantee, index) => (
                   <div
-                    key={index}
+                    key={guarantee.id ?? index}
                     className="border border-slate-200 rounded-xl p-4 bg-slate-50/70"
                   >
                     <div className="flex items-center justify-between mb-4">
@@ -547,8 +569,8 @@ function AddCustomerModal({ onClose, onSubmit, loading = false }) {
                 </>
               ) : (
                 <>
-                  <Plus size={18} />
-                  Save Customer
+                  {isEditing ? <Pencil size={18} /> : <Plus size={18} />}
+                  {isEditing ? "Update Customer" : "Save Customer"}
                 </>
               )}
             </button>

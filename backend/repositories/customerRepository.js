@@ -86,3 +86,109 @@ export const getCustomersByStaffId = async (userId) => {
     },
   });
 };
+
+// Update customer and selectively manage guarantors
+export const updateCustomerById = async (customerId, customerData, userId) => {
+  // Separate guarantors from customer fields
+  const { guarantees, ...customerFields } = customerData;
+
+  return await prisma.$transaction(async (tx) => {
+    // $transaction as a safety mechanism that makes multiple database operations behave like one single operation.
+    // 1. Find customer and existing guarantors
+    const existingCustomer = await tx.customer.findFirst({
+      where: {
+        id: customerId,
+        createdById: userId,
+      },
+      include: {
+        guarantees: true,
+      },
+    });
+
+    if (!existingCustomer) {
+      throw new Error("Customer not found or unauthorized.");
+    }
+
+    // 2. Update customer details
+    await tx.customer.update({
+      where: {
+        id: customerId,
+      },
+      data: customerFields,
+    });
+
+    // 3. Manage guarantors only if guarantees was sent
+    if (guarantees !== undefined) {
+      const existingGuarantees = existingCustomer.guarantees;
+
+      // IDs of existing guarantors
+      const existingIds = existingGuarantees.map((guarantor) => guarantor.id);
+
+      // IDs of guarantors sent from frontend
+      const incomingIds = guarantees
+        .filter(
+          (guarantor) => guarantor.id !== undefined && guarantor.id !== null,
+        )
+        .map((guarantor) => guarantor.id);
+
+      // 4. Identify guarantors that were removed
+      const deletedIds = existingIds.filter((id) => !incomingIds.includes(id));
+
+      // Delete only removed guarantors
+      if (deletedIds.length > 0) {
+        await tx.guarantee.deleteMany({
+          where: {
+            id: {
+              in: deletedIds,
+            },
+            customerId: customerId,
+          },
+        });
+      }
+
+      // 5. Update existing guarantors or create new ones
+      for (const guarantor of guarantees) {
+        if (guarantor.id) {
+          // Update existing guarantor
+          // Verify the ID belongs to this customer
+          if (!existingIds.includes(guarantor.id)) {
+            throw new Error("Invalid guarantor ID.");
+          }
+
+          await tx.guarantee.update({
+            where: {
+              id: guarantor.id,
+            },
+            data: {
+              name: guarantor.name,
+              phone: guarantor.phone,
+              address: guarantor.address || null,
+              relation: guarantor.relation || null,
+            },
+          });
+        } else {
+          // Create a new guarantor
+          await tx.guarantee.create({
+            data: {
+              name: guarantor.name,
+              phone: guarantor.phone,
+              address: guarantor.address || null,
+              relation: guarantor.relation || null,
+              customerId: customerId,
+            },
+          });
+        }
+      }
+    }
+
+    // 6. Return updated customer with guarantors
+    return await tx.customer.findUnique({
+      where: {
+        id: customerId,
+      },
+      include: {
+        guarantees: true,
+      },
+    });
+  });
+};

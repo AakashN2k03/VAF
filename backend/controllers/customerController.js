@@ -11,6 +11,8 @@ export const createCustomer = async (req, res) => {
       data: customer,
     });
   } catch (error) {
+    console.log("creation error: ", error);
+
     res.status(500).json({
       success: false,
       message: "Unable to create customer",

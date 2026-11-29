@@ -1,15 +1,35 @@
 import prisma from "../config/prisma.js";
 
-// Create customer
+// Create customer along with guarantors
 export const createCustomer = async (customerData, userId) => {
+  // Separate guarantors from customer fields
+  const { guarantees, ...customerFields } = customerData;
+
   return await prisma.customer.create({
     data: {
-      ...customerData,
+      ...customerFields,
+
+      // Connect customer to the logged-in staff
       createdBy: {
         connect: {
           id: userId,
         },
       },
+
+      // Create guarantors inside the same operation
+      guarantees: {
+        create: (guarantees || []).map((guarantor) => ({
+          name: guarantor.name,
+          phone: guarantor.phone,
+          address: guarantor.address || null,
+          relation: guarantor.relation || null,
+        })),
+      },
+    },
+
+    // Return customer along with created guarantors
+    include: {
+      guarantees: true,
     },
   });
 };

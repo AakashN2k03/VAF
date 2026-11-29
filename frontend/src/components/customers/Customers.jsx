@@ -4,6 +4,7 @@ import {
   Plus,
   Eye,
   Pencil,
+  Trash2,
   X,
   Phone,
   MapPin,
@@ -16,6 +17,7 @@ import {
 
 import api from "../../services/api.js";
 import AddCustomerModal from "./AddCustomerModal.jsx";
+import CustomerDeleteModal from "./CustomerDeleteModal.jsx";
 import CustomerInfo from "./CustomerInfo.jsx";
 
 // Format date
@@ -64,6 +66,11 @@ function Customers({ onEdit }) {
   // Add/Edit customer modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+
+  // Delete customer modal
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   // Fetch customers
   const fetchCustomers = async () => {
@@ -174,6 +181,57 @@ function Customers({ onEdit }) {
             ? "Failed to update customer."
             : "Failed to create customer."),
       );
+    }
+  };
+
+  // Open delete confirmation modal
+  const handleOpenDeleteModal = (customer) => {
+    setDeleteError("");
+    setDeletingCustomer(customer);
+  };
+
+  // Close delete confirmation modal
+  const handleCloseDeleteModal = () => {
+    if (deleteLoading) return;
+
+    setDeletingCustomer(null);
+    setDeleteError("");
+  };
+
+  // Delete customer after confirmation
+  const handleDeleteCustomer = async () => {
+    if (!deletingCustomer || deleteLoading) return;
+
+    try {
+      setDeleteLoading(true);
+      setDeleteError("");
+      setError("");
+      setSuccess("");
+
+      // DELETE API is triggered only after confirmation
+      const response = await api.delete(
+        `/api/customers/${deletingCustomer.id}`,
+      );
+
+      // Close the modal
+      setDeletingCustomer(null);
+
+      // Close side panel if the deleted customer is selected
+      if (selectedCustomer?.id === deletingCustomer.id) {
+        setSelectedCustomer(null);
+      }
+
+      // Show success message
+      setSuccess(response.data.message || "Customer deleted successfully.");
+
+      // Refresh customer list
+      await fetchCustomers();
+    } catch (error) {
+      setDeleteError(
+        error.response?.data?.message || "Failed to delete customer.",
+      );
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -322,6 +380,18 @@ function Customers({ onEdit }) {
                         >
                           <Pencil size={16} />
                           Edit
+                        </button>
+
+                        {/* Delete Button */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenDeleteModal(customer);
+                          }}
+                          className="flex items-center gap-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg px-3 py-2 text-sm font-medium transition"
+                        >
+                          <Trash2 size={16} />
+                          Delete
                         </button>
                       </div>
                     </td>
@@ -520,6 +590,17 @@ function Customers({ onEdit }) {
             setEditingCustomer(null);
           }}
           onSubmit={handleAddCustomer}
+        />
+      )}
+
+      {/* Delete Customer Confirmation Modal */}
+      {deletingCustomer && (
+        <CustomerDeleteModal
+          customer={deletingCustomer}
+          onClose={handleCloseDeleteModal}
+          onConfirm={handleDeleteCustomer}
+          loading={deleteLoading}
+          error={deleteError}
         />
       )}
     </div>

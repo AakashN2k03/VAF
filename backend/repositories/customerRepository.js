@@ -39,6 +39,7 @@ export const getCustomersByStaffId = async (userId) => {
   return await prisma.customer.findMany({
     where: {
       createdById: userId,
+      isDeleted: false,
     },
 
     select: {
@@ -190,5 +191,32 @@ export const updateCustomerById = async (customerId, customerData, userId) => {
         guarantees: true,
       },
     });
+  });
+};
+
+// Soft delete customer
+export const softDeleteCustomerById = async (customerId, userId) => {
+  const result = await prisma.customer.updateMany({
+    where: {
+      id: customerId,
+      createdById: userId,
+      isDeleted: false,
+    },
+    data: {
+      isDeleted: true,
+      deletedAt: new Date(),
+    },
+  });
+
+  // Check whether a customer was actually updated
+  if (result.count === 0) {
+    throw new Error("Customer not found or already deleted.");
+  }
+
+  // Return the updated customer
+  return await prisma.customer.findUnique({
+    where: {
+      id: customerId,
+    },
   });
 };

@@ -11,7 +11,7 @@ const formatCollectionDay = (day) => {
 };
 
 // Main Customer Info component
-function CustomerInfo({ customer, onBack, onLoanHistory }) {
+function CustomerInfo({ customer, onBack, onLoanHistory, onPaymentHistory }) {
   const [activeTab, setActiveTab] = useState("overview");
 
   if (!customer) return null;
@@ -83,8 +83,8 @@ function CustomerInfo({ customer, onBack, onLoanHistory }) {
         {/* Payment History */}
         <button
           type="button"
-          disabled
-          className="cursor-not-allowed rounded-full border border-slate-200 bg-white px-5 py-3 text-sm text-slate-400"
+          onClick={onPaymentHistory}
+          className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
         >
           Payment History
         </button>

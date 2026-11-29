@@ -20,6 +20,7 @@ import AddCustomerModal from "./AddCustomerModal.jsx";
 import CustomerDeleteModal from "./CustomerDeleteModal.jsx";
 import CustomerInfo from "./CustomerInfo.jsx";
 import CustomerLoanHistory from "./CustomerLoanHistory.jsx";
+import CustomerPaymentHistory from "./CustomerPaymentHistory.jsx";
 
 // Format date
 const formatDate = (date) => {
@@ -102,6 +103,8 @@ function Customers() {
 
   // Selected customer for loan history
   const [loanHistoryCustomer, setLoanHistoryCustomer] = useState(null);
+  // Selected customer for payment history
+  const [paymentHistoryCustomer, setPaymentHistoryCustomer] = useState(null);
 
   // Loading and error states
   const [loading, setLoading] = useState(true);
@@ -175,6 +178,15 @@ function Customers() {
   // Return from loan history to customer profile
   const handleBackFromLoanHistory = () => {
     setLoanHistoryCustomer(null);
+  };
+  // Open customer payment history
+  const handleOpenPaymentHistory = () => {
+    setPaymentHistoryCustomer(viewingCustomer);
+  };
+
+  // Return from payment history to customer profile
+  const handleBackFromPaymentHistory = () => {
+    setPaymentHistoryCustomer(null);
   };
 
   // Open modal for editing customer
@@ -283,6 +295,17 @@ function Customers() {
   };
 
   // Show customer loan history
+  // Show customer payment history
+  if (paymentHistoryCustomer) {
+    return (
+      <CustomerPaymentHistory
+        customer={paymentHistoryCustomer}
+        onBack={handleBackFromPaymentHistory}
+      />
+    );
+  }
+
+  // Show customer loan history
   if (loanHistoryCustomer) {
     return (
       <CustomerLoanHistory
@@ -299,6 +322,7 @@ function Customers() {
         customer={viewingCustomer}
         onBack={handleBackToCustomers}
         onLoanHistory={handleOpenLoanHistory}
+        onPaymentHistory={handleOpenPaymentHistory}
       />
     );
   }

@@ -1,46 +1,87 @@
-import { getCollectionsByStaffAndDay } from "../repositories/collectionsRepository.js";
+import {
+  getCollectionsByStaffAndDay,
+  createCollectionPayment,
+} from "../repositories/collectionsRepository.js";
 
 // Get collections for a particular staff member and collection day
 export const getCollections = async (staffId, day) => {
-  // 1. Validate collection day
   const validDays = ["MONDAY", "WEDNESDAY"];
 
   if (!validDays.includes(day)) {
     throw new Error("Invalid collection day");
   }
 
-  // 2. Fetch collection records
   const loans = await getCollectionsByStaffAndDay(staffId, day);
 
-  // 3. Calculate payment details for each loan
   const collections = loans.map((loan) => {
-    // Calculate total amount paid
     const totalPaid = loan.payments.reduce(
       (total, payment) => total + Number(payment.amountPaid),
       0,
     );
 
-    // Calculate remaining loan balance
     const remainingBalance =
       Number(loan.weeklyAmount) * loan.durationWeeks - totalPaid;
 
     return {
       loanId: loan.id,
       loanNo: loan.loanNo,
-
       customer: loan.customer,
-
       weeklyAmount: Number(loan.weeklyAmount),
       durationWeeks: loan.durationWeeks,
-
       startDate: loan.startDate,
       endDate: loan.endDate,
-
       totalPaid: Number(totalPaid.toFixed(2)),
       remainingBalance: Number(remainingBalance.toFixed(2)),
     };
   });
 
-  // 4. Return collection records
   return collections;
+};
+
+// Record a payment for a loan
+export const recordCollectionPayment = async (loanId, paymentData, staffId) => {
+  // Validate loan ID
+  const parsedLoanId = Number(loanId);
+
+  if (!Number.isInteger(parsedLoanId) || parsedLoanId <= 0) {
+    throw new Error("Invalid loan ID");
+  }
+
+  // Validate payment amount
+  const amountPaid = Number(paymentData.amountPaid);
+
+  if (
+    paymentData.amountPaid === undefined ||
+    paymentData.amountPaid === null ||
+    paymentData.amountPaid === "" ||
+    !Number.isFinite(amountPaid) ||
+    amountPaid <= 0
+  ) {
+    throw new Error("Enter a valid payment amount");
+  }
+
+  // Validate payment mode
+  const validModes = ["CASH", "GPAY"];
+
+  if (!validModes.includes(paymentData.paymentMode)) {
+    throw new Error("Invalid payment mode");
+  }
+
+  // Validate payment date
+  if (
+    !paymentData.paymentDate ||
+    Number.isNaN(Date.parse(paymentData.paymentDate))
+  ) {
+    throw new Error("Enter a valid payment date");
+  }
+
+  return await createCollectionPayment(
+    parsedLoanId,
+    {
+      amountPaid,
+      paymentMode: paymentData.paymentMode,
+      paymentDate: paymentData.paymentDate,
+    },
+    staffId,
+  );
 };

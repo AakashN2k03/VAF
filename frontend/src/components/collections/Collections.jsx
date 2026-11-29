@@ -18,37 +18,41 @@ function Collections() {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const [loading, setLoading] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  // Fetch collections whenever the selected day changes
+  // Fetch collections
+  const fetchCollections = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/api/collections", {
+        params: {
+          day: day.toUpperCase(),
+        },
+      });
+
+      setCustomers(response.data.data);
+    } catch (error) {
+      console.error("Failed to fetch collections:", error);
+
+      setError(
+        error.response?.data?.message || "Failed to fetch collection records",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch whenever collection day changes
   useEffect(() => {
-    const fetchCollections = async () => {
-      try {
-        setLoading(true);
-        setError("");
-
-        const response = await api.get("/api/collections", {
-          params: {
-            day: day.toUpperCase(),
-          },
-        });
-
-        setCustomers(response.data.data);
-      } catch (error) {
-        console.error("Failed to fetch collections:", error);
-
-        setError(
-          error.response?.data?.message || "Failed to fetch collection records",
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchCollections();
   }, [day]);
 
-  // Apply search and status filters
+  // Search and filter
   const filteredCustomers = useMemo(() => {
     return customers.filter((loan) => {
       const matchesQuery = `
@@ -60,37 +64,66 @@ function Collections() {
         .toLowerCase()
         .includes(query.trim().toLowerCase());
 
-      // Status filtering will be implemented after
-      // we define weekly installment payment allocation.
       const matchesStatus = filter === "All";
 
       return matchesQuery && matchesStatus;
     });
   }, [customers, query, filter]);
 
-  // Calculate overall payment summary from API records
+  // Summary calculations
   const collectedAmount = customers.reduce(
-    (total, loan) => total + loan.totalPaid,
+    (total, loan) => total + Number(loan.totalPaid),
     0,
   );
 
   const pendingAmount = customers.reduce(
-    (total, loan) => total + loan.remainingBalance,
+    (total, loan) => total + Number(loan.remainingBalance),
     0,
   );
 
-  // Handle payment modal
-  const confirmPayment = (loan, details) => {
-    console.log("Loan:", loan);
-    console.log("Payment details:", details);
+  // Record payment
+  const confirmPayment = async (loan, details) => {
+    try {
+      setPaymentLoading(true);
+      setError("");
+      setSuccess("");
 
-    // POST payment API integration will be added next.
+      const response = await api.post(
+        `/api/collections/${loan.loanId}/payments`,
+        {
+          amountPaid: Number(details.amountPaid),
+          paymentMode: details.paymentMode,
+          paymentDate: details.paymentDate,
+        },
+      );
+
+      setSuccess(response.data.message || "Payment recorded successfully");
+
+      // Close modal
+      setSelectedCustomer(null);
+
+      // Refresh collection records
+      await fetchCollections();
+    } catch (error) {
+      console.error("Failed to record payment:", error);
+
+      setError(error.response?.data?.message || "Failed to record payment");
+    } finally {
+      setPaymentLoading(false);
+    }
   };
 
   return (
     <div className="space-y-5">
       {/* Collection Day Tabs */}
       <CollectionDayTabs day={day} setDay={setDay} />
+
+      {/* Success Message */}
+      {success && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl p-4 text-sm">
+          {success}
+        </div>
+      )}
 
       {/* Summary Cards */}
       <CollectionSummaryCards
@@ -150,8 +183,13 @@ function Collections() {
             totalPaid: selectedCustomer.totalPaid,
             remainingBalance: selectedCustomer.remainingBalance,
           }}
-          onClose={() => setSelectedCustomer(null)}
+          onClose={() => {
+            if (!paymentLoading) {
+              setSelectedCustomer(null);
+            }
+          }}
           onConfirm={confirmPayment}
+          loading={paymentLoading}
         />
       )}
     </div>

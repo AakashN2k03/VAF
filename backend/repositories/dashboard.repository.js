@@ -1,0 +1,93 @@
+import prisma from "../config/prisma.js";
+import { Prisma } from "@prisma/client";
+
+// Get the start and end of today in Indian Standard Time.
+const getTodayISTRange = () => {
+  const now = new Date();
+  const IST_OFFSET = 5.5 * 60 * 60 * 1000;
+
+  const istNow = new Date(now.getTime() + IST_OFFSET);
+
+  const startOfDay = new Date(
+    Date.UTC(
+      istNow.getUTCFullYear(),
+      istNow.getUTCMonth(),
+      istNow.getUTCDate(),
+    ) - IST_OFFSET,
+  );
+
+  const startOfTomorrow = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
+  return {
+    gte: startOfDay,
+    lt: startOfTomorrow,
+  };
+};
+
+export const getDashboardKpis = async () => {
+  const todayRange = getTodayISTRange();
+
+  // 1. Total amount collected today
+  const collectedToday = await prisma.loanPayment.aggregate({
+    where: {
+      paymentDate: todayRange,
+    },
+    _sum: {
+      amountPaid: true,
+    },
+  });
+
+  // 2. Total amount disbursed today
+  const disbursedToday = await prisma.loan.aggregate({
+    where: {
+      createdAt: todayRange,
+    },
+    _sum: {
+      disbursedAmount: true,
+    },
+  });
+
+  // 3. Active loans with their payment history
+  const activeLoans = await prisma.loan.findMany({
+    where: {
+      status: "ACTIVE",
+    },
+    select: {
+      principalAmount: true,
+      payments: {
+        select: {
+          amountPaid: true,
+        },
+      },
+    },
+  });
+
+  // Calculate total outstanding amount
+  const pendingCollections = activeLoans.reduce((total, loan) => {
+    const totalPaid = loan.payments.reduce(
+      (sum, payment) => sum.plus(payment.amountPaid),
+      new Prisma.Decimal(0),
+    );
+
+    const outstanding = loan.principalAmount.minus(totalPaid);
+
+    // Do not count negative outstanding balances
+    return outstanding.greaterThan(0) ? total.plus(outstanding) : total;
+  }, new Prisma.Decimal(0));
+
+  // 4. Total active loans
+  const activeLoanCount = await prisma.loan.count({
+    where: {
+      status: "ACTIVE",
+    },
+  });
+
+  return {
+    totalCollectedToday:
+      collectedToday._sum.amountPaid || new Prisma.Decimal(0),
+    totalDisbursedToday:
+      disbursedToday._sum.disbursedAmount || new Prisma.Decimal(0),
+    pendingCollections,
+    activeLoans: activeLoanCount,
+  };
+};

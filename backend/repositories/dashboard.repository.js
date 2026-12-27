@@ -91,3 +91,36 @@ export const getDashboardKpis = async () => {
     activeLoans: activeLoanCount,
   };
 };
+
+// Get the latest 10 payment transactions
+export const getRecentPayments = async () => {
+  const payments = await prisma.loanPayment.findMany({
+    take: 10,
+
+    orderBy: {
+      paymentDate: "desc",
+    },
+
+    select: {
+      id: true,
+      amountPaid: true,
+      paymentDate: true,
+      paymentMode: true,
+
+      loan: {
+        select: {
+          loanNo: true,
+
+          customer: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return payments;
+};

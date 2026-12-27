@@ -1,9 +1,16 @@
 import express from "express";
-import { getDashboardKpis } from "../controllers/dashboard.controller.js";
+
+import {
+  getDashboardKpis,
+  getRecentPayments,
+} from "../controllers/dashboard.controller.js";
 
 const router = express.Router();
 
-// GET dashboard KPI data
+// Dashboard KPI API
 router.get("/kpis", getDashboardKpis);
+
+// Recent Payments API
+router.get("/recent-payments", getRecentPayments);
 
 export default router;

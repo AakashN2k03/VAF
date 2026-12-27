@@ -1,7 +1,43 @@
+import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { recentPayments, formatCurrency } from "./dashboardData";
+import { formatCurrency } from "./dashboardData";
+import api from "../../services/api";
 
 function RecentPayments({ onViewAll }) {
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch recent payments when component loads
+  useEffect(() => {
+    const fetchRecentPayments = async () => {
+      try {
+        const response = await api.get("/api/dashboard/recent-payments");
+
+        if (response.data.success) {
+          setPayments(response.data.data);
+        }
+      } catch (error) {
+        console.error("Failed to fetch recent payments:", error);
+        setError("Failed to load recent payments.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRecentPayments();
+  }, []);
+
+  // Format payment date
+  const formatDate = (date) => {
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
+    });
+  };
+
   return (
     <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
       <div className="p-6 flex justify-between items-center">
@@ -33,25 +69,53 @@ function RecentPayments({ onViewAll }) {
           </thead>
 
           <tbody className="divide-y divide-slate-100">
-            {recentPayments.map((payment) => (
-              <tr key={payment.id} className="text-sm">
-                <td className="px-6 py-4 font-medium">{payment.name}</td>
-
-                <td className="px-6 py-4 text-slate-500">{payment.id}</td>
-
-                <td className="px-6 py-4 text-slate-500">{payment.date}</td>
-
-                <td className="px-6 py-4">
-                  <span className="bg-slate-100 px-3 py-1 rounded-full text-xs">
-                    {payment.method}
-                  </span>
-                </td>
-
-                <td className="px-6 py-4 text-right font-semibold">
-                  {formatCurrency(payment.amount)}
+            {loading ? (
+              <tr>
+                <td colSpan="5" className="text-center py-8 text-slate-400">
+                  Loading recent payments...
                 </td>
               </tr>
-            ))}
+            ) : error ? (
+              <tr>
+                <td colSpan="5" className="text-center py-8 text-red-500">
+                  {error}
+                </td>
+              </tr>
+            ) : payments.length === 0 ? (
+              <tr>
+                <td colSpan="5" className="text-center py-8 text-slate-400">
+                  No payment transactions found.
+                </td>
+              </tr>
+            ) : (
+              payments.map((payment) => (
+                <tr key={payment.id} className="text-sm">
+                  <td className="px-6 py-4 font-medium">
+                    {payment.customerName}
+                  </td>
+
+                  <td className="px-6 py-4 text-slate-500">
+                    {payment.customerId}
+                  </td>
+
+                  <td className="px-6 py-4 text-slate-500">
+                    {formatDate(payment.paymentDate)}
+                  </td>
+
+                  <td className="px-6 py-4">
+                    <span className="bg-slate-100 px-3 py-1 rounded-full text-xs">
+                      {payment.paymentMode === "GPAY"
+                        ? "GPay"
+                        : payment.paymentMode}
+                    </span>
+                  </td>
+
+                  <td className="px-6 py-4 text-right font-semibold">
+                    {formatCurrency(Number(payment.amountPaid))}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

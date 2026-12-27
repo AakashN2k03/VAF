@@ -1,6 +1,7 @@
 import {
   fetchDashboardKpis,
   fetchRecentPayments,
+  fetchPendingCustomers,
 } from "../services/dashboard.service.js";
 
 export const getDashboardKpis = async (req, res) => {
@@ -38,6 +39,26 @@ export const getRecentPayments = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch recent payments",
+    });
+  }
+};
+
+// Get pending customers
+export const getPendingCustomers = async (req, res) => {
+  try {
+    const pendingCustomers = await fetchPendingCustomers();
+
+    return res.status(200).json({
+      success: true,
+      message: "Pending customers fetched successfully",
+      data: pendingCustomers,
+    });
+  } catch (error) {
+    console.error("Get Pending Customers Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch pending customers",
     });
   }
 };

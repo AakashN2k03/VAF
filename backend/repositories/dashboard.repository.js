@@ -124,3 +124,46 @@ export const getRecentPayments = async () => {
 
   return payments;
 };
+
+// Get active loans with customer and payment details
+export const getPendingCustomerLoans = async () => {
+  const loans = await prisma.loan.findMany({
+    where: {
+      status: "ACTIVE",
+    },
+
+    select: {
+      id: true,
+      loanNo: true,
+      principalAmount: true,
+      weeklyAmount: true,
+      startDate: true,
+      durationWeeks: true,
+
+      customer: {
+        select: {
+          id: true,
+          name: true,
+          collectionDay: true,
+        },
+      },
+
+      payments: {
+        select: {
+          id: true,
+          amountPaid: true,
+          paymentDate: true,
+        },
+        orderBy: {
+          paymentDate: "asc",
+        },
+      },
+    },
+
+    orderBy: {
+      startDate: "asc",
+    },
+  });
+
+  return loans;
+};

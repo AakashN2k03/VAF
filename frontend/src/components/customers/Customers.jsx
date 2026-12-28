@@ -95,6 +95,17 @@ function Customers() {
   const [customers, setCustomers] = useState([]);
   const [query, setQuery] = useState("");
 
+  // Server-side pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [pagination, setPagination] = useState({
+    currentPage: 1,
+    pageSize: 10,
+    totalRecords: 0,
+    totalPages: 0,
+  });
+
   // Selected customer for side panel
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
@@ -103,6 +114,7 @@ function Customers() {
 
   // Selected customer for loan history
   const [loanHistoryCustomer, setLoanHistoryCustomer] = useState(null);
+
   // Selected customer for payment history
   const [paymentHistoryCustomer, setPaymentHistoryCustomer] = useState(null);
 
@@ -120,15 +132,34 @@ function Customers() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  // Fetch customers
-  const fetchCustomers = async () => {
+  // Fetch customers with server-side search and pagination
+  const fetchCustomers = async (
+    page = currentPage,
+    limit = pageSize,
+    search = query,
+  ) => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await api.get("/api/customers");
+      const response = await api.get("/api/customers", {
+        params: {
+          page,
+          limit,
+          search: search.trim(),
+        },
+      });
 
-      setCustomers(response.data.data);
+      setCustomers(response.data.data || []);
+
+      setPagination(
+        response.data.pagination || {
+          currentPage: 1,
+          pageSize: 10,
+          totalRecords: 0,
+          totalPages: 0,
+        },
+      );
     } catch (error) {
       setError(error.response?.data?.message || "Failed to fetch customers.");
     } finally {
@@ -136,18 +167,16 @@ function Customers() {
     }
   };
 
-  // Fetch customers when component loads
+  // Fetch customers when page, page size, or search changes
   useEffect(() => {
-    fetchCustomers();
-  }, []);
+    fetchCustomers(currentPage, pageSize, query);
+  }, [currentPage, pageSize, query]);
 
-  // Search customers
-  const filteredCustomers = customers.filter((customer) => {
-    const searchText =
-      `${customer.name} ${customer.phone} ${customer.serialNo}`.toLowerCase();
+  // Pagination details
+  const startRecord =
+    pagination.totalRecords === 0 ? 0 : (currentPage - 1) * pageSize + 1;
 
-    return searchText.includes(query.trim().toLowerCase());
-  });
+  const endRecord = Math.min(currentPage * pageSize, pagination.totalRecords);
 
   // Open customer side panel
   const handleView = (customer) => {
@@ -179,6 +208,7 @@ function Customers() {
   const handleBackFromLoanHistory = () => {
     setLoanHistoryCustomer(null);
   };
+
   // Open customer payment history
   const handleOpenPaymentHistory = () => {
     setPaymentHistoryCustomer(viewingCustomer);
@@ -233,7 +263,8 @@ function Customers() {
             : "Customer created successfully."),
       );
 
-      await fetchCustomers();
+      // Refresh the current page with the active search
+      await fetchCustomers(currentPage, pageSize, query);
     } catch (error) {
       throw new Error(
         error.response?.data?.message ||
@@ -284,7 +315,20 @@ function Customers() {
 
       setSuccess(response.data.message || "Customer deleted successfully.");
 
-      await fetchCustomers();
+      // Refresh current page, or previous page if it becomes empty
+      const nextTotalRecords = pagination.totalRecords - 1;
+      const nextTotalPages = Math.ceil(nextTotalRecords / pageSize);
+
+      const targetPage =
+        currentPage > nextTotalPages && nextTotalPages > 0
+          ? nextTotalPages
+          : currentPage;
+
+      if (targetPage !== currentPage) {
+        setCurrentPage(targetPage);
+      } else {
+        await fetchCustomers(targetPage, pageSize, query);
+      }
     } catch (error) {
       setDeleteError(
         error.response?.data?.message || "Failed to delete customer.",
@@ -294,7 +338,6 @@ function Customers() {
     }
   };
 
-  // Show customer loan history
   // Show customer payment history
   if (paymentHistoryCustomer) {
     return (
@@ -337,7 +380,10 @@ function Customers() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search by name, phone or card number"
             className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
           />
@@ -366,17 +412,17 @@ function Customers() {
         </div>
       )}
 
-      {/* Customer Count */}
+      {/* Customer Count + Refresh */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-500">
-          Total Customers:{" "}
+          {query.trim() ? "Matching Customers: " : "Total Customers: "}
           <span className="font-semibold text-slate-800">
-            {customers.length}
+            {pagination.totalRecords}
           </span>
         </p>
 
         <button
-          onClick={fetchCustomers}
+          onClick={() => fetchCustomers(currentPage, pageSize, query)}
           disabled={loading}
           className="flex items-center gap-2 text-sm text-slate-500 hover:text-[#0D7C72] disabled:opacity-50"
         >
@@ -392,7 +438,7 @@ function Customers() {
         </div>
       )}
 
-      {/* Customer Table */}
+      {/* Customer Table + Pagination Card */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left min-w-[950px]">
@@ -415,8 +461,8 @@ function Customers() {
                     Loading customers...
                   </td>
                 </tr>
-              ) : filteredCustomers.length > 0 ? (
-                filteredCustomers.map((customer) => {
+              ) : customers.length > 0 ? (
+                customers.map((customer) => {
                   const latestLoan = getLatestLoan(customer);
                   const loanStatus = getLoanStatus(latestLoan);
                   const pendingAmount = getPendingAmount(latestLoan);
@@ -510,7 +556,7 @@ function Customers() {
                     colSpan={7}
                     className="text-center text-sm text-slate-400 py-12"
                   >
-                    {query
+                    {query.trim()
                       ? "No customers match your search."
                       : "No customers found."}
                   </td>
@@ -519,6 +565,59 @@ function Customers() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls - Inside the white card */}
+        {!loading && !error && pagination.totalRecords > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-5 py-4 border-t border-slate-100 bg-white">
+            {/* RECORD COUNT */}
+            <p className="text-sm text-slate-500">
+              Showing {startRecord} - {endRecord} of {pagination.totalRecords}{" "}
+              customers
+            </p>
+
+            {/* PAGINATION ACTIONS */}
+            <div className="flex items-center gap-3">
+              {/* PAGE SIZE */}
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm text-slate-700 outline-none cursor-pointer focus:border-[#10182D]"
+              >
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+
+              {/* PREVIOUS BUTTON */}
+              <button
+                onClick={() => setCurrentPage((prev) => prev - 1)}
+                disabled={currentPage <= 1 || loading}
+                className="px-3 py-2 border border-slate-200 bg-white rounded-lg text-sm text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition"
+              >
+                Previous
+              </button>
+
+              {/* CURRENT PAGE */}
+              <span className="text-sm font-medium text-slate-600 whitespace-nowrap">
+                Page{" "}
+                {pagination.totalRecords === 0 ? 0 : pagination.currentPage} of{" "}
+                {pagination.totalPages}
+              </span>
+
+              {/* NEXT BUTTON */}
+              <button
+                onClick={() => setCurrentPage((prev) => prev + 1)}
+                disabled={currentPage >= pagination.totalPages || loading}
+                className="px-3 py-2 border border-slate-200 bg-white rounded-lg text-sm text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Customer Details Side Panel */}

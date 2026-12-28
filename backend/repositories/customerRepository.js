@@ -36,74 +36,125 @@ export const createCustomer = async (customerData, userId) => {
 
 // Get customers created by the logged-in staff member
 // Get all customers belonging to a staff member
-export const getCustomersByStaffId = async (userId) => {
-  return await prisma.customer.findMany({
-    where: {
-      createdById: userId,
-      isDeleted: false,
-    },
 
-    select: {
-      id: true,
-      serialNo: true,
-      name: true,
-      phone: true,
-      alternatePhone: true,
-      aadharNumber: true,
-      address: true,
-      collectionDay: true,
-      createdAt: true,
-      updatedAt: true,
+// Get customers created by the logged-in staff member
+// Supports server-side pagination
 
-      // Fetch guarantors
-      guarantees: {
-        select: {
-          id: true,
-          name: true,
-          phone: true,
-          address: true,
-          relation: true,
+// Get customers created by the logged-in staff member
+// Supports server-side pagination and search
+export const getCustomersByStaffId = async (
+  userId,
+  page = 1,
+  limit = 10,
+  search = "",
+) => {
+  const skip = (page - 1) * limit;
+
+  // Base condition: only customers belonging to this staff member
+  // and customers that are not deleted
+  const where = {
+    createdById: userId,
+    isDeleted: false,
+
+    // Apply search only when search text is provided
+    ...(search.trim() && {
+      OR: [
+        {
+          name: {
+            contains: search.trim(),
+          },
         },
-      },
+        {
+          phone: {
+            contains: search.trim(),
+          },
+        },
+        {
+          serialNo: {
+            contains: search.trim(),
+          },
+        },
+      ],
+    }),
+  };
 
-      // Fetch all loans belonging to the customer
-      loans: {
-        orderBy: {
-          createdAt: "desc",
+  // Fetch matching customers and count simultaneously
+  const [customers, totalRecords] = await Promise.all([
+    prisma.customer.findMany({
+      where,
+      skip,
+      take: limit,
+
+      select: {
+        id: true,
+        serialNo: true,
+        name: true,
+        phone: true,
+        alternatePhone: true,
+        aadharNumber: true,
+        address: true,
+        collectionDay: true,
+        createdAt: true,
+        updatedAt: true,
+
+        guarantees: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            address: true,
+            relation: true,
+          },
         },
 
-        select: {
-          id: true,
-          loanNo: true,
-          principalAmount: true,
-          upfrontInterestAmount: true,
-          disbursedAmount: true,
-          durationWeeks: true,
-          weeklyAmount: true,
-          startDate: true,
-          endDate: true,
-          status: true,
-          createdAt: true,
+        loans: {
+          orderBy: {
+            createdAt: "desc",
+          },
 
-          // Fetch payments for each loan
-          payments: {
-            select: {
-              amountPaid: true,
-              paymentDate: true,
-              paymentMode: true,
-            },
-            orderBy: {
-              paymentDate: "desc",
+          select: {
+            id: true,
+            loanNo: true,
+            principalAmount: true,
+            upfrontInterestAmount: true,
+            disbursedAmount: true,
+            durationWeeks: true,
+            weeklyAmount: true,
+            startDate: true,
+            endDate: true,
+            status: true,
+            createdAt: true,
+
+            payments: {
+              select: {
+                amountPaid: true,
+                paymentDate: true,
+                paymentMode: true,
+              },
+              orderBy: {
+                paymentDate: "desc",
+              },
             },
           },
         },
       },
-    },
 
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+
+    // Count only matching customers, not the entire database
+    prisma.customer.count({
+      where,
+    }),
+  ]);
+
+  return {
+    customers,
+    totalRecords,
+    currentPage: page,
+    pageSize: limit,
+    totalPages: Math.ceil(totalRecords / limit),
+  };
 };
 
 // Update customer and selectively manage guarantors

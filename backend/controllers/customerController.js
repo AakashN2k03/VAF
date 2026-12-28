@@ -10,7 +10,7 @@ export const createCustomer = async (req, res) => {
   try {
     const customer = await addCustomer(req.body, req.staffId);
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Customer created successfully",
       data: customer,
@@ -18,29 +18,43 @@ export const createCustomer = async (req, res) => {
   } catch (error) {
     console.log("creation error: ", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to create customer",
     });
   }
 };
 
-// GET - Fetch logged-in staff's customers
+// GET - Fetch logged-in staff's customers with pagination
+
 export const fetchCustomers = async (req, res) => {
   try {
-    const customers = await getCustomers(req.staffId);
+    const page = Math.max(1, Number(req.query.page) || 1);
+
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+
+    // Get search text from query parameters
+    const search = String(req.query.search || "").trim();
+
+    const result = await getCustomers(req.staffId, page, limit, search);
 
     res.status(200).json({
       success: true,
-      message: "Customers fetched successfully",
-      count: customers.length,
-      data: customers,
+      message: "Customers fetched successfully.",
+      data: result.customers,
+      pagination: {
+        currentPage: result.currentPage,
+        pageSize: result.pageSize,
+        totalRecords: result.totalRecords,
+        totalPages: result.totalPages,
+      },
     });
   } catch (error) {
-    console.log("read error: ", error);
+    console.error("Fetch customers error:", error);
+
     res.status(500).json({
       success: false,
-      message: "Unable to fetch customers",
+      message: error.message || "Failed to fetch customers.",
     });
   }
 };
@@ -52,7 +66,7 @@ export const editCustomer = async (req, res) => {
 
     const customer = await updateCustomer(customerId, req.body, req.staffId);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Customer updated successfully",
       data: customer,
@@ -60,7 +74,7 @@ export const editCustomer = async (req, res) => {
   } catch (error) {
     console.log("update error: ", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to update customer",
     });

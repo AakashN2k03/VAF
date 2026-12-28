@@ -1,4 +1,4 @@
-import { Banknote } from "lucide-react";
+import { Banknote, Phone } from "lucide-react";
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -37,9 +37,20 @@ function CollectionRecords({ customers, onCollect }) {
                   {loan.customer.name}
                 </td>
 
-                {/* Phone */}
-                <td className="px-5 py-4 text-slate-600">
-                  {loan.customer.phone}
+                {/* Clickable Phone Number */}
+                <td className="px-5 py-4">
+                  {loan.customer.phone ? (
+                    <a
+                      href={`tel:${loan.customer.phone}`}
+                      className="inline-flex items-center gap-2 text-slate-600 hover:text-emerald-600 transition-colors"
+                      title={`Call ${loan.customer.name}`}
+                    >
+                      <Phone size={15} />
+                      <span>{loan.customer.phone}</span>
+                    </a>
+                  ) : (
+                    <span className="text-slate-400">Not available</span>
+                  )}
                 </td>
 
                 {/* Weekly Amount */}

@@ -1,46 +1,117 @@
+import { useEffect, useState } from "react";
+import api from "../../services/api";
+
 function CollectionOverview() {
+  const [collectionData, setCollectionData] = useState({
+    monday: null,
+    wednesday: null,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const fetchCollectionOverview = async () => {
+      try {
+        const response = await api.get("/api/dashboard/collection-overview");
+
+        if (response.data.success) {
+          setCollectionData(response.data.data);
+        }
+      } catch (error) {
+        console.error("Collection Overview Error:", error);
+        setError("Failed to load collection overview");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchCollectionOverview();
+  }, []);
+
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(Number(amount || 0));
+  };
+
+  const formatDate = (date) => {
+    return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const renderCollectionDay = (day, title) => {
+    const percentage = Math.min(
+      100,
+      Math.max(0, Number(day.collectionPercentage || 0)),
+    );
+
+    return (
+      <div className="mb-7">
+        <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
+          <span>
+            {title} · {day.paidCustomers} of {day.totalCustomers} paid
+          </span>
+
+          <span className="font-semibold">
+            {formatCurrency(day.totalCollected)} of{" "}
+            {formatCurrency(day.totalExpected)}
+          </span>
+        </div>
+
+        <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-[#0D998B] rounded-full transition-all duration-500"
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
+
+        <div className="flex justify-between mt-2 text-xs text-slate-400">
+          <span>{formatDate(day.date)}</span>
+          <span>{percentage.toFixed(2)}%</span>
+        </div>
+      </div>
+    );
+  };
+
+  if (loading) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-6">
+        <h3 className="font-semibold text-lg mb-6">
+          Monday vs Wednesday collection
+        </h3>
+        <p className="text-sm text-slate-400">Loading collection overview...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-6">
+        <h3 className="font-semibold text-lg mb-6">
+          Monday vs Wednesday collection
+        </h3>
+        <p className="text-sm text-red-500">{error}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-6">
       <h3 className="font-semibold text-lg mb-6">
         Monday vs Wednesday collection
       </h3>
 
-      {/* Monday */}
-      <div className="mb-7">
-        <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
-          <span>Monday · 2 of 6 paid</span>
-          <span className="font-semibold">₹2,000 of ₹6,000</span>
-        </div>
+      {collectionData.monday &&
+        renderCollectionDay(collectionData.monday, "Monday")}
 
-        <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className="w-1/3 h-full bg-[#0D998B] rounded-full" />
-        </div>
-      </div>
-
-      {/* Wednesday */}
-      <div>
-        <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
-          <span>Wednesday · 5 of 8 paid</span>
-          <span className="font-semibold">₹5,000 of ₹8,000</span>
-        </div>
-
-        <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className="w-[62.5%] h-full bg-[#0D998B] rounded-full" />
-        </div>
-      </div>
-
-      {/* Weekly Chart Placeholder */}
-      <div className="mt-20">
-        <div className="grid grid-cols-7 gap-2 text-center text-xs text-slate-400">
-          {["W1", "W2", "W3", "W4", "W5", "W6", "W7"].map((week) => (
-            <span key={week}>{week}</span>
-          ))}
-        </div>
-
-        <p className="text-xs text-slate-400 mt-3">
-          Weekly collection progress (%)
-        </p>
-      </div>
+      {collectionData.wednesday &&
+        renderCollectionDay(collectionData.wednesday, "Wednesday")}
     </div>
   );
 }

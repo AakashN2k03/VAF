@@ -2,6 +2,7 @@ import {
   getDashboardKpis,
   getRecentPayments,
   getPendingCustomerLoans,
+  getCollectionOverviewData,
 } from "../repositories/dashboard.repository.js";
 
 // ==========================================
@@ -143,5 +144,152 @@ export const fetchPendingCustomers = async () => {
   return {
     overdue,
     currentUpcoming,
+  };
+};
+
+// ==========================================
+// COLLECTION OVERVIEW
+// ==========================================
+
+// Find the most recent occurrence of a weekday
+const getMostRecentWeekday = (today, targetDay) => {
+  const currentDay = today.getUTCDay();
+  const daysToSubtract = (currentDay - targetDay + 7) % 7;
+
+  return addDays(today, -daysToSubtract);
+};
+
+// ==========================================
+// ALLOCATE PAYMENTS TO INSTALMENTS
+// ==========================================
+
+const allocateLoanPayments = (loan) => {
+  const weeklyAmount = Number(loan.weeklyAmount);
+
+  if (weeklyAmount <= 0) return [];
+
+  const startDate = getISTDateOnly(loan.startDate);
+
+  // Generate all weekly instalments
+  const installments = Array.from(
+    { length: loan.durationWeeks },
+    (_, index) => ({
+      dueDate: addDays(startDate, index * 7),
+      amountDue: weeklyAmount,
+      amountPaid: 0,
+    }),
+  );
+
+  // Sort payments by payment date
+  const payments = [...loan.payments].sort(
+    (a, b) => new Date(a.paymentDate) - new Date(b.paymentDate),
+  );
+
+  // Allocate each payment to the oldest eligible instalment
+  for (const payment of payments) {
+    const paymentDate = getISTDateOnly(payment.paymentDate);
+
+    let remaining = Math.round(Number(payment.amountPaid) * 100);
+
+    for (const installment of installments) {
+      // Do not allocate payment to future instalments
+      if (installment.dueDate > paymentDate) continue;
+
+      const dueCents = Math.round(installment.amountDue * 100);
+      const paidCents = Math.round(installment.amountPaid * 100);
+
+      const outstandingCents = dueCents - paidCents;
+
+      if (outstandingCents <= 0) continue;
+
+      const allocated = Math.min(remaining, outstandingCents);
+
+      installment.amountPaid += allocated / 100;
+      remaining -= allocated;
+
+      if (remaining <= 0) break;
+    }
+  }
+
+  return installments;
+};
+
+// ==========================================
+// CALCULATE COLLECTION PERFORMANCE
+// ==========================================
+
+export const fetchCollectionOverview = async () => {
+  const loans = await getCollectionOverviewData();
+
+  const today = getISTDateOnly();
+
+  // Latest Monday and Wednesday collection dates
+  const latestMonday = getMostRecentWeekday(today, 1);
+  const latestWednesday = getMostRecentWeekday(today, 3);
+
+  // Allocate payments to their oldest eligible instalments
+  const processedLoans = loans.map((loan) => ({
+    ...loan,
+    installments: allocateLoanPayments(loan),
+  }));
+
+  // Calculate collection performance for a particular day
+  const calculatePerformance = (targetDate, targetDay) => {
+    const scheduledInstallments = [];
+
+    for (const loan of processedLoans) {
+      if (loan.customer.collectionDay !== targetDay) continue;
+
+      for (const installment of loan.installments) {
+        if (installment.dueDate.getTime() === targetDate.getTime()) {
+          scheduledInstallments.push({
+            customerId: loan.customer.id,
+            amountDue: installment.amountDue,
+            amountPaid: installment.amountPaid,
+          });
+        }
+      }
+    }
+
+    // Customers who completed their instalment
+    const paidCustomers = new Set(
+      scheduledInstallments
+        .filter((item) => item.amountPaid >= item.amountDue)
+        .map((item) => item.customerId),
+    );
+
+    // Total expected collection
+    const totalExpected = scheduledInstallments.reduce(
+      (sum, item) => sum + item.amountDue,
+      0,
+    );
+
+    // Total amount allocated to these instalments
+    const totalCollected = scheduledInstallments.reduce(
+      (sum, item) => sum + Math.min(item.amountPaid, item.amountDue),
+      0,
+    );
+
+    // Unique scheduled customers
+    const totalCustomers = new Set(
+      scheduledInstallments.map((item) => item.customerId),
+    ).size;
+
+    return {
+      date: targetDate.toISOString().slice(0, 10),
+      paidCustomers: paidCustomers.size,
+      totalCustomers,
+      totalCollected,
+      totalExpected,
+      collectionPercentage:
+        totalExpected > 0
+          ? Number(((totalCollected / totalExpected) * 100).toFixed(2))
+          : 0,
+    };
+  };
+
+  return {
+    monday: calculatePerformance(latestMonday, "MONDAY"),
+    wednesday: calculatePerformance(latestWednesday, "WEDNESDAY"),
   };
 };

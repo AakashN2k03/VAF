@@ -2,6 +2,7 @@ import {
   fetchDashboardKpis,
   fetchRecentPayments,
   fetchPendingCustomers,
+  fetchCollectionOverview,
 } from "../services/dashboard.service.js";
 
 export const getDashboardKpis = async (req, res) => {
@@ -59,6 +60,29 @@ export const getPendingCustomers = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch pending customers",
+    });
+  }
+};
+
+// ==========================================
+// COLLECTION OVERVIEW
+// ==========================================
+
+export const getCollectionOverview = async (req, res) => {
+  try {
+    const collectionOverview = await fetchCollectionOverview();
+
+    return res.status(200).json({
+      success: true,
+      message: "Collection overview fetched successfully",
+      data: collectionOverview,
+    });
+  } catch (error) {
+    console.error("Get Collection Overview Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch collection overview",
     });
   }
 };

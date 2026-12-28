@@ -167,3 +167,51 @@ export const getPendingCustomerLoans = async () => {
 
   return loans;
 };
+
+// Get loan schedules and payment histories for collection overview
+export const getCollectionOverviewData = async () => {
+  const loans = await prisma.loan.findMany({
+    where: {
+      status: "ACTIVE",
+      customer: {
+        isDeleted: false,
+      },
+    },
+    select: {
+      id: true,
+      loanNo: true,
+      principalAmount: true,
+      weeklyAmount: true,
+      durationWeeks: true,
+      startDate: true,
+      endDate: true,
+      status: true,
+
+      customer: {
+        select: {
+          id: true,
+          name: true,
+          collectionDay: true,
+        },
+      },
+
+      payments: {
+        select: {
+          id: true,
+          amountPaid: true,
+          paymentDate: true,
+        },
+
+        orderBy: {
+          paymentDate: "asc",
+        },
+      },
+    },
+
+    orderBy: {
+      startDate: "asc",
+    },
+  });
+
+  return loans;
+};

@@ -93,6 +93,14 @@ export const addLoan = async (loanData, userId, userRole) => {
 };
 
 // Get all loans for a particular staff member
-export const getLoans = async (staffId) => {
-  return await getLoansByStaffId(staffId);
+
+// Get loans for a particular staff member with pagination and filters
+export const getLoans = async (
+  staffId,
+  page = 1,
+  limit = 10,
+  search = "",
+  status = "ALL",
+) => {
+  return await getLoansByStaffId(staffId, page, limit, search, status);
 };

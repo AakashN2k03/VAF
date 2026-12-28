@@ -4,7 +4,6 @@ import crypto from "node:crypto";
 // Create a new loan
 export const createLoan = async (loanData) => {
   return await prisma.$transaction(async (tx) => {
-    // 1. Create loan with a temporary unique loan number
     const loan = await tx.loan.create({
       data: {
         ...loanData,
@@ -12,10 +11,8 @@ export const createLoan = async (loanData) => {
       },
     });
 
-    // 2. Generate final loan number using the database ID
     const loanNo = `LN-${String(loan.id).padStart(6, "0")}`;
 
-    // 3. Update loan with the final loan number
     return await tx.loan.update({
       where: {
         id: loan.id,
@@ -70,27 +67,150 @@ export const findActiveLoanByCustomerId = async (customerId) => {
   });
 };
 
-// Get all loans created by a particular staff member
-export const getLoansByStaffId = async (staffId) => {
-  return await prisma.loan.findMany({
-    where: {
-      createdById: staffId,
-    },
+// Get loans created by a particular staff member
+export const getLoansByStaffId = async (
+  staffId,
+  page = 1,
+  limit = 10,
+  search = "",
+  status = "ALL",
+) => {
+  const skip = (page - 1) * limit;
 
-    include: {
-      customer: {
-        select: {
-          id: true,
-          serialNo: true,
-          name: true,
-          phone: true,
-          collectionDay: true,
+  const where = {
+    createdById: staffId,
+  };
+
+  // Search filter
+  if (search.trim()) {
+    where.OR = [
+      {
+        loanNo: {
+          contains: search.trim(),
         },
       },
+      {
+        customer: {
+          name: {
+            contains: search.trim(),
+          },
+        },
+      },
+      {
+        customer: {
+          serialNo: {
+            contains: search.trim(),
+          },
+        },
+      },
+    ];
+  }
+
+  // Status filter
+  if (status !== "ALL") {
+    where.status = status;
+  }
+
+  // Fetch paginated loans, count, and overall summary
+  const [loans, totalRecords, allLoans] = await Promise.all([
+    prisma.loan.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        customer: {
+          select: {
+            id: true,
+            serialNo: true,
+            name: true,
+            phone: true,
+            collectionDay: true,
+          },
+        },
+
+        // Fetch payments belonging to each loan
+        payments: {
+          select: {
+            amountPaid: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+
+    prisma.loan.count({
+      where,
+    }),
+
+    // Fetch all loans for overall summary
+    prisma.loan.findMany({
+      where: {
+        createdById: staffId,
+      },
+      select: {
+        status: true,
+        principalAmount: true,
+        payments: {
+          select: {
+            amountPaid: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  // Calculate Paid and Pending for each paginated loan
+  const loansWithPaymentSummary = loans.map((loan) => {
+    const paidAmount = loan.payments.reduce(
+      (sum, payment) => sum + Number(payment.amountPaid),
+      0,
+    );
+
+    const pendingAmount = Math.max(
+      0,
+      Number(loan.principalAmount) - paidAmount,
+    );
+
+    return {
+      ...loan,
+      paidAmount,
+      pendingAmount,
+    };
+  });
+
+  // Calculate overall summary
+  const summary = {
+    totalLoans: allLoans.length,
+
+    activeLoans: allLoans.filter((loan) => loan.status === "ACTIVE").length,
+
+    completedLoans: allLoans.filter((loan) => loan.status === "COMPLETED")
+      .length,
+
+    totalPending: allLoans
+      .filter((loan) => loan.status === "ACTIVE")
+      .reduce((total, loan) => {
+        const paid = loan.payments.reduce(
+          (sum, payment) => sum + Number(payment.amountPaid),
+          0,
+        );
+
+        const pending = Math.max(0, Number(loan.principalAmount) - paid);
+
+        return total + pending;
+      }, 0),
+  };
+
+  return {
+    loans: loansWithPaymentSummary,
+
+    pagination: {
+      totalRecords,
+      currentPage: page,
+      pageSize: limit,
+      totalPages: Math.ceil(totalRecords / limit),
     },
 
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
+    summary,
+  };
 };

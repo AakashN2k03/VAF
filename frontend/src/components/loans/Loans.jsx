@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import NewLoanModal from "./NewLoanModal";
 import LoanPageHeader from "./LoanPageHeader";
@@ -20,6 +20,29 @@ function Loans() {
   const [loans, setLoans] = useState([]);
   const [loansLoading, setLoansLoading] = useState(true);
   const [loansError, setLoansError] = useState("");
+
+  // Overall loan summary
+  const [summary, setSummary] = useState({
+    totalLoans: 0,
+    activeLoans: 0,
+    completedLoans: 0,
+    totalPending: 0,
+  });
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [pagination, setPagination] = useState({
+    totalRecords: 0,
+    currentPage: 1,
+    pageSize: 10,
+    totalPages: 0,
+  });
+
+  // Search and status filter state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState("ALL");
 
   // Loan creation state
   const [creatingLoan, setCreatingLoan] = useState(false);
@@ -43,27 +66,40 @@ function Loans() {
     }
   };
 
-  // Fetch loans
-  const fetchLoans = async () => {
+  // Fetch loans with pagination and filters
+  const fetchLoans = useCallback(async () => {
     try {
       setLoansLoading(true);
       setLoansError("");
 
-      const response = await api.get("/api/loans");
+      const response = await api.get("/api/loans", {
+        params: {
+          page: currentPage,
+          limit: pageSize,
+          search: searchTerm.trim(),
+          status: activeTab,
+        },
+      });
 
       setLoans(response.data.data);
+      setPagination(response.data.pagination);
+      setSummary(response.data.summary);
     } catch (error) {
       setLoansError(error.response?.data?.message || "Failed to fetch loans.");
     } finally {
       setLoansLoading(false);
     }
-  };
+  }, [currentPage, pageSize, searchTerm, activeTab]);
 
-  // Fetch customers and loans when component loads
+  // Fetch customers when component loads
   useEffect(() => {
     fetchCustomers();
-    fetchLoans();
   }, []);
+
+  // Fetch loans whenever pagination or filters change
+  useEffect(() => {
+    fetchLoans();
+  }, [fetchLoans]);
 
   // Create loan using POST API
   const handleCreateLoan = async (loanData) => {
@@ -94,13 +130,31 @@ function Loans() {
     }
   };
 
+  // Update search and reset pagination
+  const handleSearchChange = (value) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
+  // Update status filter and reset pagination
+  const handleTabChange = (value) => {
+    setActiveTab(value);
+    setCurrentPage(1);
+  };
+
+  // Update page size and reset pagination
+  const handlePageSizeChange = (value) => {
+    setPageSize(Number(value));
+    setCurrentPage(1);
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <LoanPageHeader onCreateLoan={() => setShowNewLoanModal(true)} />
 
-      {/* Summary Cards */}
-      <LoanSummaryCards loans={loans} />
+      {/* Overall Summary Cards */}
+      <LoanSummaryCards summary={summary} />
 
       {/* Customer API Error */}
       {customerError && (
@@ -120,7 +174,18 @@ function Loans() {
       {loansLoading ? (
         <p className="text-sm text-slate-400">Loading loan records...</p>
       ) : (
-        <LoanRecords loans={loans} />
+        <LoanRecords
+          loans={loans}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          searchTerm={searchTerm}
+          onSearchChange={handleSearchChange}
+          pagination={pagination}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={handlePageSizeChange}
+        />
       )}
 
       {/* New Loan Modal */}

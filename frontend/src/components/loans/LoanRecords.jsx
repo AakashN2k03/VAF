@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Search } from "lucide-react";
 
 function formatCurrency(amount) {
@@ -19,29 +18,31 @@ function formatDate(date) {
   });
 }
 
-function LoanRecords({ loans = [] }) {
-  const [activeTab, setActiveTab] = useState("ALL");
-  const [searchTerm, setSearchTerm] = useState("");
-
-  const filteredLoans = loans.filter((loan) => {
-    const matchesTab = activeTab === "ALL" || loan.status === activeTab;
-
-    const matchesSearch =
-      loan.customer?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      loan.customer?.serialNo
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      loan.loanNo?.toLowerCase().includes(searchTerm.toLowerCase());
-
-    return matchesTab && matchesSearch;
-  });
-
+function LoanRecords({
+  loans = [],
+  activeTab,
+  onTabChange,
+  searchTerm,
+  onSearchChange,
+  pagination,
+  currentPage,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+}) {
   const tabs = [
     { label: "All Loans", value: "ALL" },
     { label: "Active Loans", value: "ACTIVE" },
     { label: "Completed Loans", value: "COMPLETED" },
     { label: "Cancelled Loans", value: "CANCELLED" },
   ];
+
+  const totalRecords = pagination?.totalRecords || 0;
+  const totalPages = pagination?.totalPages || 0;
+
+  const startRecord = totalRecords === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+
+  const endRecord = Math.min(currentPage * pageSize, totalRecords);
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -66,7 +67,7 @@ function LoanRecords({ loans = [] }) {
             <input
               type="text"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search customer or loan..."
               className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
             />
@@ -78,7 +79,7 @@ function LoanRecords({ loans = [] }) {
           {tabs.map((tab) => (
             <button
               key={tab.value}
-              onClick={() => setActiveTab(tab.value)}
+              onClick={() => onTabChange(tab.value)}
               className={`px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition ${
                 activeTab === tab.value
                   ? "bg-[#0D7C72] text-white"
@@ -107,8 +108,8 @@ function LoanRecords({ loans = [] }) {
           </thead>
 
           <tbody className="divide-y divide-slate-100">
-            {filteredLoans.length > 0 ? (
-              filteredLoans.map((loan) => (
+            {loans.length > 0 ? (
+              loans.map((loan) => (
                 <tr key={loan.id} className="hover:bg-slate-50 transition">
                   {/* Loan ID */}
                   <td className="px-5 py-4">
@@ -142,14 +143,14 @@ function LoanRecords({ loans = [] }) {
                     {formatCurrency(loan.disbursedAmount)}
                   </td>
 
-                  {/* Paid - temporary until payment API */}
+                  {/* Actual Paid Amount */}
                   <td className="px-5 py-4 text-sm text-green-600 font-medium">
-                    {formatCurrency(0)}
+                    {formatCurrency(loan.paidAmount)}
                   </td>
 
-                  {/* Pending - temporary until payment API */}
+                  {/* Actual Pending Amount */}
                   <td className="px-5 py-4 text-sm text-red-600 font-medium">
-                    {formatCurrency(loan.principalAmount)}
+                    {formatCurrency(loan.pendingAmount)}
                   </td>
 
                   {/* Status */}
@@ -182,9 +183,47 @@ function LoanRecords({ loans = [] }) {
         </table>
       </div>
 
-      {/* Footer */}
-      <div className="px-5 py-4 border-t border-slate-100 text-sm text-slate-500">
-        Showing {filteredLoans.length} of {loans.length} loan records
+      {/* Pagination Footer */}
+      <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-3 text-sm text-slate-500">
+          <span>
+            Showing {startRecord} - {endRecord} of {totalRecords} loan records
+          </span>
+
+          <select
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(e.target.value)}
+            className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm outline-none focus:border-blue-400"
+          >
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+
+          <span>per page</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => onPageChange(currentPage - 1)}
+            disabled={currentPage <= 1}
+            className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Previous
+          </button>
+
+          <span className="text-sm text-slate-600">
+            Page {currentPage} of {Math.max(totalPages, 1)}
+          </span>
+
+          <button
+            onClick={() => onPageChange(currentPage + 1)}
+            disabled={currentPage >= totalPages || totalPages === 0}
+            className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Next
+          </button>
+        </div>
       </div>
     </div>
   );

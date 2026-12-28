@@ -5,7 +5,7 @@ function formatCurrency(amount) {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(Number(amount) || 0);
 }
 
 function LoanSummaryCard({ title, value, icon: Icon, iconBg, iconColor }) {
@@ -26,16 +26,13 @@ function LoanSummaryCard({ title, value, icon: Icon, iconBg, iconColor }) {
   );
 }
 
-function LoanSummaryCards({ loans }) {
-  const totalLoans = loans.length;
-
-  const activeLoans = loans.filter((loan) => loan.status === "ACTIVE").length;
-
-  const completedLoans = loans.filter(
-    (loan) => loan.status === "COMPLETED",
-  ).length;
-
-  const totalPending = loans.reduce((sum, loan) => sum + loan.pending, 0);
+function LoanSummaryCards({ summary = {} }) {
+  const {
+    totalLoans = 0,
+    activeLoans = 0,
+    completedLoans = 0,
+    totalPending = 0,
+  } = summary;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

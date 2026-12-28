@@ -6,7 +6,6 @@ import {
   DollarSign,
   ReceiptText,
   Search,
-  Bell,
   Menu,
   X,
   LogOut,
@@ -209,17 +208,6 @@ function Dashboard({ onLogout }) {
                 />
               </div>
             )}
-
-            {/* Notifications */}
-            <button
-              className="relative text-slate-700"
-              onClick={() => alert("No new notifications.")}
-              aria-label="Notifications"
-            >
-              <Bell size={23} />
-
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
-            </button>
 
             {/* Profile */}
             <button

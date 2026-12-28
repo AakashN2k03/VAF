@@ -4,17 +4,29 @@ import Login from "./pages/auth/Login";
 import Dashboard from "./components/dashboard/Dashboard";
 
 function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(
+    () => sessionStorage.getItem("isLoggedIn") === "true",
+  );
 
   const handleLoginSuccess = () => {
+    // Always start from Dashboard after a fresh login
+    localStorage.removeItem("activeMenu");
+
+    sessionStorage.setItem("isLoggedIn", "true");
     setIsLoggedIn(true);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem("isLoggedIn");
+    localStorage.removeItem("activeMenu");
+    setIsLoggedIn(false);
   };
 
   if (!isLoggedIn) {
     return <Login onLoginSuccess={handleLoginSuccess} />;
   }
 
-  return <Dashboard />;
+  return <Dashboard onLogout={handleLogout} />;
 }
 
 export default App;

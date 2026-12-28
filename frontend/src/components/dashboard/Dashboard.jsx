@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -9,6 +9,7 @@ import {
   Bell,
   Menu,
   X,
+  LogOut,
 } from "lucide-react";
 
 import Customers from "../customers/Customers.jsx";
@@ -26,10 +27,23 @@ const menuItems = [
   { name: "Payment History", icon: ReceiptText },
 ];
 
-function Dashboard() {
-  const [activeMenu, setActiveMenu] = useState("Dashboard");
+function Dashboard({ onLogout }) {
+  // Restore the previously selected page
+  const [activeMenu, setActiveMenu] = useState(() => {
+    const savedMenu = localStorage.getItem("activeMenu");
+
+    const isValidMenu = menuItems.some((item) => item.name === savedMenu);
+
+    return isValidMenu ? savedMenu : "Dashboard";
+  });
+
   const [search, setSearch] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Save selected page whenever it changes
+  useEffect(() => {
+    localStorage.setItem("activeMenu", activeMenu);
+  }, [activeMenu]);
 
   const handleAction = (action) => {
     alert(`${action} feature will be implemented next.`);
@@ -143,7 +157,7 @@ function Dashboard() {
 
         {/* Sidebar Profile */}
         <div className="border-t border-slate-200 p-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 mb-4">
             <div className="w-12 h-12 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium">
               A
             </div>
@@ -153,6 +167,15 @@ function Dashboard() {
               <p className="text-xs text-slate-400 mt-0.5">Owner</p>
             </div>
           </div>
+
+          {/* Logout Button */}
+          <button
+            onClick={onLogout}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition"
+          >
+            <LogOut size={19} />
+            <span>Logout</span>
+          </button>
         </div>
       </aside>
 

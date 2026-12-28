@@ -240,7 +240,7 @@ function PaymentHistory() {
         <div className="flex flex-wrap items-center gap-2 mb-5">
           {/* SEARCH */}
 
-          <label className="flex items-center gap-2 h-9 w-full sm:w-64 px-3 rounded-lg bg-slate-50 border border-slate-200 focus-within:bg-white focus-within:border-[#10182D] transition-colors">
+          <div className="relative flex items-center gap-2 h-9 w-full sm:w-64 px-3 rounded-lg bg-slate-50 border border-slate-200 focus-within:bg-white focus-within:border-[#10182D] transition-colors">
             <Search size={15} className="text-slate-400 shrink-0" />
 
             <input
@@ -249,9 +249,24 @@ function PaymentHistory() {
               aria-label="Search customer, ID or loan"
               value={search}
               onChange={handleSearchChange}
-              className="w-full min-w-0 bg-transparent outline-none text-sm placeholder:text-slate-400"
+              className="w-full min-w-0 bg-transparent outline-none text-sm placeholder:text-slate-400 pr-5"
             />
-          </label>
+
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+                className="absolute right-3 text-slate-400 hover:text-slate-700 transition"
+                title="Clear search"
+                aria-label="Clear search"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
 
           {/* PAYMENT MODE */}
 
@@ -294,7 +309,7 @@ function PaymentHistory() {
             />
           </div>
 
-          {/* CLEAR FILTERS (shows only when a filter is active) */}
+          {/* CLEAR FILTERS */}
 
           <button
             onClick={clearFilters}
@@ -315,15 +330,10 @@ function PaymentHistory() {
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-4 py-3 font-medium">Customer</th>
-
                 <th className="px-4 py-3 font-medium">Customer ID</th>
-
                 <th className="px-4 py-3 font-medium">Loan Number</th>
-
                 <th className="px-4 py-3 font-medium">Payment Date</th>
-
                 <th className="px-4 py-3 font-medium">Method</th>
-
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
               </tr>
             </thead>

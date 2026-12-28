@@ -374,7 +374,7 @@ function Customers() {
     <div className="space-y-5">
       {/* Search + Add Customer */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex-1 flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 h-12">
+        <div className="relative flex-1 flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 h-12">
           <Search size={19} className="text-slate-400 shrink-0" />
 
           <input
@@ -385,8 +385,23 @@ function Customers() {
               setCurrentPage(1);
             }}
             placeholder="Search by name, phone or card number"
-            className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
+            className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400 pr-7"
           />
+
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setCurrentPage(1);
+              }}
+              className="absolute right-4 text-slate-400 hover:text-slate-700 transition"
+              title="Clear search"
+              aria-label="Clear search"
+            >
+              <X size={17} />
+            </button>
+          )}
         </div>
 
         <button

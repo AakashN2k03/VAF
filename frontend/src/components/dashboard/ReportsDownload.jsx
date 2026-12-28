@@ -1,239 +1,312 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { FileBarChart, FileSpreadsheet, FileText } from "lucide-react";
+
+import api from "../../services/api";
+import ReportPreview from "./reports/ReportPreview";
 import {
-  FileSpreadsheet,
-  FileText,
-  Download,
-  CalendarDays,
-  FileBarChart,
-} from "lucide-react";
+  COLLECTION_DAYS,
+  REPORTS,
+  getPeriodRange,
+  getPeriods,
+  todayIST,
+} from "./reports/reportOptions";
+
+const labelClass = "block text-sm font-medium text-slate-700 mb-2";
+const inputClass =
+  "w-full h-12 border border-slate-300 rounded-xl px-4 text-sm outline-none focus:border-[#0D7C72] bg-white";
+
+function SelectField({ id, label, value, onChange, children }) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputClass}
+      >
+        {children}
+      </select>
+    </div>
+  );
+}
+
+function DateField({ id, label, ...inputProps }) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <input id={id} className={inputClass} {...inputProps} />
+    </div>
+  );
+}
+
+const renderOptions = (options) =>
+  options.map((option) => (
+    <option key={option.value} value={option.value}>
+      {option.label}
+    </option>
+  ));
 
 function ReportsDownload() {
-  const [reportType, setReportType] = useState("All Transactions");
-  const [dateRange, setDateRange] = useState("This Month");
-  const [exportFormat, setExportFormat] = useState("Excel");
+  const [reportType, setReportType] = useState(REPORTS[0].value);
+  const [period, setPeriod] = useState(REPORTS[0].defaultPeriod);
+  const [day, setDay] = useState("ALL");
+  const [month, setMonth] = useState(() => todayIST().slice(0, 7));
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [customerId, setCustomerId] = useState("");
 
-  const reportTypes = [
-    "All Transactions",
-    "Collection Report",
-    "Loan Disbursement Report",
-    "Pending Payments Report",
-    "Customer-wise Report",
-  ];
+  const [customers, setCustomers] = useState([]);
+  const [customersError, setCustomersError] = useState("");
+  const [result, setResult] = useState(null);
+  const [downloading, setDownloading] = useState("");
 
-  const dateRanges = [
-    "Today",
-    "This Week",
-    "Last Week",
-    "This Month",
-    "Last Month",
-    "Custom Range",
-  ];
+  const selectedReport = REPORTS.find((report) => report.value === reportType);
+  const { filter } = selectedReport;
 
-  const handleGenerateReport = () => {
-    if (dateRange === "Custom Range") {
-      if (!fromDate || !toDate) {
-        alert("Please select both From Date and To Date.");
-        return;
+  // Turn the dropdown values into the API query. It stays empty until everything is selected.
+  const range =
+    filter === "period"
+      ? getPeriodRange(period, { day, month, fromDate, toDate })
+      : {};
+  const isComplete = filter === "customer" ? Boolean(customerId) : Boolean(range);
+
+  const query = isComplete
+    ? new URLSearchParams({
+        type: reportType,
+        ...(filter === "customer" ? { customerId } : { day, ...range }),
+      }).toString()
+    : "";
+
+  // Load the preview whenever a dropdown changes
+  useEffect(() => {
+    if (!query) return;
+    let ignore = false;
+
+    const loadReport = async () => {
+      try {
+        const response = await api.get(`/api/reports?${query}`);
+        if (!ignore) setResult({ query, report: response.data.data });
+      } catch (error) {
+        console.error("Failed to load report:", error);
+        if (!ignore) {
+          setResult({
+            query,
+            error: error.response?.data?.message || "Failed to load report.",
+          });
+        }
       }
+    };
 
-      if (new Date(fromDate) > new Date(toDate)) {
-        alert("From Date cannot be later than To Date.");
-        return;
+    loadReport();
+    return () => {
+      ignore = true;
+    };
+  }, [query]);
+
+  // Customer names are only needed for the Customer statement
+  useEffect(() => {
+    if (filter !== "customer") return;
+    let ignore = false;
+
+    const loadCustomers = async () => {
+      try {
+        const response = await api.get("/api/reports/customers");
+        if (ignore) return;
+        setCustomers(response.data.data);
+        setCustomersError("");
+      } catch (error) {
+        console.error("Failed to load customers:", error);
+        if (!ignore) setCustomersError("Failed to load customers.");
       }
+    };
+
+    loadCustomers();
+    return () => {
+      ignore = true;
+    };
+  }, [filter]);
+
+  // Only use a result that belongs to the current dropdown values
+  const current = query && result?.query === query ? result : null;
+  const report = current?.report;
+
+  const handleReportChange = (value) => {
+    const next = REPORTS.find((item) => item.value === value);
+    setReportType(value);
+    if (next.defaultPeriod) setPeriod(next.defaultPeriod);
+  };
+
+  const handleDownload = async (format) => {
+    try {
+      setDownloading(format);
+      if (format === "PDF") {
+        const { downloadReportPdf } = await import("./reports/reportPdf");
+        downloadReportPdf(report);
+      } else {
+        const { downloadReportExcel } = await import("./reports/reportExcel");
+        await downloadReportExcel(report);
+      }
+    } catch (error) {
+      console.error(`${format} download failed:`, error);
+      alert(`Could not create the ${format} file. Please try again.`);
+    } finally {
+      setDownloading("");
     }
+  };
 
-    alert(
-      `${exportFormat} report generation will be connected next.\n\nReport: ${reportType}\nPeriod: ${dateRange}`,
-    );
+  const getMessage = () => {
+    if (current?.error) return current.error;
+    if (query) return "Loading report...";
+    if (filter === "customer") return customersError || "Select a customer to see the statement.";
+    if (period === "month") return "Select a month.";
+    if (fromDate && toDate) return "From Date cannot be later than To Date.";
+    return "Select both From Date and To Date.";
   };
 
   return (
     <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
       {/* Header */}
-      <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-xl bg-[#EAF8F5] flex items-center justify-center">
-              <FileBarChart size={21} className="text-[#0D7C72]" />
-            </div>
-
-            <h3 className="font-semibold text-lg">Reports & Downloads</h3>
+      <div className="p-6 border-b border-slate-100">
+        <div className="flex items-center gap-2">
+          <div className="w-10 h-10 rounded-xl bg-[#EAF8F5] flex items-center justify-center">
+            <FileBarChart size={21} className="text-[#0D7C72]" />
           </div>
 
-          <p className="text-sm text-slate-400 mt-2">
-            Generate and download your financial reports.
-          </p>
+          <h3 className="font-semibold text-lg">Reports & Downloads</h3>
         </div>
 
-        <span className="text-xs font-medium text-[#0D7C72] bg-[#EAF8F5] px-3 py-2 rounded-full w-fit">
-          Export Center
-        </span>
+        <p className="text-sm text-slate-500 mt-2">
+          Choose a report, check it below, then download it.
+        </p>
       </div>
 
       <div className="p-6 space-y-6">
-        {/* Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Report Type */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
-              Report Category
-            </label>
+        {/* Dropdowns */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <SelectField
+            id="report-type"
+            label="Report"
+            value={reportType}
+            onChange={handleReportChange}
+          >
+            {renderOptions(REPORTS)}
+          </SelectField>
 
-            <select
-              value={reportType}
-              onChange={(e) => setReportType(e.target.value)}
-              className="w-full h-12 border border-slate-300 rounded-xl px-4 text-sm outline-none focus:border-[#0D7C72] bg-white"
+          {filter === "period" && (
+            <SelectField
+              id="report-period"
+              label="Period"
+              value={period}
+              onChange={setPeriod}
             >
-              {reportTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
+              {renderOptions(getPeriods(reportType))}
+            </SelectField>
+          )}
+
+          {filter === "customer" ? (
+            <SelectField
+              id="report-customer"
+              label="Customer"
+              value={customerId}
+              onChange={setCustomerId}
+            >
+              <option value="">Select a customer</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name} ({customer.serialNo})
                 </option>
               ))}
-            </select>
-          </div>
+            </SelectField>
+          ) : (
+            <SelectField
+              id="report-day"
+              label="Collection day"
+              value={day}
+              onChange={setDay}
+            >
+              {renderOptions(COLLECTION_DAYS)}
+            </SelectField>
+          )}
 
-          {/* Date Range */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-2">
-              Date Range
-            </label>
+          {filter === "period" && period === "month" && (
+            <DateField
+              id="report-month"
+              label="Month"
+              type="month"
+              value={month}
+              max={todayIST().slice(0, 7)}
+              onChange={(e) => setMonth(e.target.value)}
+            />
+          )}
 
-            <div className="relative">
-              <CalendarDays
-                size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-              />
-
-              <select
-                value={dateRange}
-                onChange={(e) => setDateRange(e.target.value)}
-                className="w-full h-12 border border-slate-300 rounded-xl pl-11 pr-4 text-sm outline-none focus:border-[#0D7C72] bg-white"
-              >
-                {dateRanges.map((range) => (
-                  <option key={range} value={range}>
-                    {range}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Custom Date Range */}
-        {dateRange === "Custom Range" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 bg-slate-50 border border-slate-200 rounded-xl p-5">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                From Date
-              </label>
-
-              <input
+          {filter === "period" && period === "custom" && (
+            <>
+              <DateField
+                id="report-from"
+                label="From Date"
                 type="date"
                 value={fromDate}
                 max={toDate || undefined}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="w-full h-11 border border-slate-300 rounded-lg px-3 text-sm outline-none focus:border-[#0D7C72] bg-white"
               />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                To Date
-              </label>
-
-              <input
+              <DateField
+                id="report-to"
+                label="To Date"
                 type="date"
                 value={toDate}
                 min={fromDate || undefined}
                 onChange={(e) => setToDate(e.target.value)}
-                className="w-full h-11 border border-slate-300 rounded-lg px-3 text-sm outline-none focus:border-[#0D7C72] bg-white"
               />
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </div>
 
-        {/* Export Format */}
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-3">
-            Download Format
-          </label>
+        {/* Description and download buttons */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+          <p className="text-sm text-slate-500">{selectedReport.hint}</p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Excel */}
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => setExportFormat("Excel")}
-              className={`flex items-center gap-4 p-4 rounded-xl border-2 text-left transition ${
-                exportFormat === "Excel"
-                  ? "border-[#0D7C72] bg-[#EAF8F5]"
-                  : "border-slate-200 hover:border-slate-300"
-              }`}
+              disabled={!report || Boolean(downloading)}
+              onClick={() => handleDownload("Excel")}
+              className="flex items-center justify-center gap-2 border border-[#0D7C72] text-[#0D7C72] hover:bg-[#EAF8F5] disabled:border-slate-300 disabled:text-slate-400 disabled:hover:bg-white disabled:cursor-not-allowed px-5 py-3 rounded-xl text-sm font-semibold transition"
             >
-              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
-                <FileSpreadsheet size={27} className="text-green-600" />
-              </div>
-
-              <div className="flex-1">
-                <p className="font-semibold text-sm">Excel Spreadsheet</p>
-                <p className="text-xs text-slate-400 mt-1">.xlsx format</p>
-              </div>
-
-              <div
-                className={`w-4 h-4 rounded-full border-2 ${
-                  exportFormat === "Excel"
-                    ? "border-[#0D7C72] bg-[#0D7C72]"
-                    : "border-slate-300"
-                }`}
-              />
+              <FileSpreadsheet size={18} />
+              {downloading === "Excel" ? "Preparing..." : "Download Excel"}
             </button>
 
-            {/* PDF */}
             <button
               type="button"
-              onClick={() => setExportFormat("PDF")}
-              className={`flex items-center gap-4 p-4 rounded-xl border-2 text-left transition ${
-                exportFormat === "PDF"
-                  ? "border-[#0D7C72] bg-[#EAF8F5]"
-                  : "border-slate-200 hover:border-slate-300"
-              }`}
+              disabled={!report || Boolean(downloading)}
+              onClick={() => handleDownload("PDF")}
+              className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-5 py-3 rounded-xl text-sm font-semibold transition"
             >
-              <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
-                <FileText size={27} className="text-red-500" />
-              </div>
-
-              <div className="flex-1">
-                <p className="font-semibold text-sm">PDF Document</p>
-                <p className="text-xs text-slate-400 mt-1">.pdf format</p>
-              </div>
-
-              <div
-                className={`w-4 h-4 rounded-full border-2 ${
-                  exportFormat === "PDF"
-                    ? "border-[#0D7C72] bg-[#0D7C72]"
-                    : "border-slate-300"
-                }`}
-              />
+              <FileText size={18} />
+              {downloading === "PDF" ? "Preparing..." : "Download PDF"}
             </button>
           </div>
         </div>
 
-        {/* Generate Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p className="text-xs text-slate-400">
-            Your report will include records matching the selected filters.
-          </p>
-
-          <button
-            type="button"
-            onClick={handleGenerateReport}
-            className="flex items-center justify-center gap-2 bg-[#0D7C72] hover:bg-[#09665E] text-white px-6 py-3 rounded-xl text-sm font-semibold transition"
+        {/* Preview */}
+        {/* {report ? (
+          <ReportPreview key={query} report={report} />
+        ) : (
+          <p
+            className={`text-sm text-center py-8 ${
+              current?.error || (filter === "customer" && customersError)
+                ? "text-red-500"
+                : "text-slate-500"
+            }`}
           >
-            <Download size={18} />
-            Generate Report
-          </button>
-        </div>
+            {getMessage()}
+          </p>
+        )} */}
       </div>
     </section>
   );

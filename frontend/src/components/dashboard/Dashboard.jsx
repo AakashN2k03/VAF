@@ -4,7 +4,7 @@ import {
   Users,
   Wallet,
   DollarSign,
-  Settings,
+  ReceiptText,
   Search,
   Bell,
   Menu,
@@ -14,6 +14,7 @@ import {
 import Customers from "../customers/Customers.jsx";
 import Collections from "../collections/Collections.jsx";
 import Loans from "../loans/Loans.jsx";
+import PaymentHistory from "../paymentHistory/PaymentHistory.jsx";
 
 import DashboardOverview from "./DashboardOverview.jsx";
 
@@ -22,7 +23,7 @@ const menuItems = [
   { name: "Customers", icon: Users },
   { name: "Loans", icon: Wallet },
   { name: "Collections", icon: DollarSign },
-  { name: "Settings", icon: Settings },
+  { name: "Payment History", icon: ReceiptText },
 ];
 
 function Dashboard() {
@@ -41,7 +42,7 @@ function Dashboard() {
           <DashboardOverview
             search={search}
             onAction={handleAction}
-            onViewAll={() => setActiveMenu("Collections")}
+            onViewAll={() => setActiveMenu("Payment History")}
           />
         );
 
@@ -60,6 +61,9 @@ function Dashboard() {
 
       case "Collections":
         return <Collections />;
+
+      case "Payment History":
+        return <PaymentHistory />;
 
       default:
         return (

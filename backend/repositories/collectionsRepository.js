@@ -1,45 +1,84 @@
 import prisma from "../config/prisma.js";
 
 // Get collection records for a particular staff member and collection day
-export const getCollectionsByStaffAndDay = async (staffId, day) => {
-  return await prisma.loan.findMany({
-    where: {
-      status: "ACTIVE",
-      createdById: staffId,
-      customer: {
-        collectionDay: day,
-        isDeleted: false,
-      },
+
+export const getCollectionsByStaffAndDay = async (
+  staffId,
+  day,
+  page = 1,
+  limit = 10,
+) => {
+  const skip = (page - 1) * limit;
+
+  const where = {
+    status: "ACTIVE",
+    createdById: staffId,
+    customer: {
+      collectionDay: day,
+      isDeleted: false,
     },
-    select: {
-      id: true,
-      loanNo: true,
-      weeklyAmount: true,
-      durationWeeks: true,
-      startDate: true,
-      endDate: true,
-      customer: {
-        select: {
-          id: true,
-          serialNo: true,
-          name: true,
-          phone: true,
+  };
+
+  const [loans, totalRecords, summaryLoans] = await prisma.$transaction([
+    // 1. Fetch current page records
+    prisma.loan.findMany({
+      where,
+      skip,
+      take: limit,
+      select: {
+        id: true,
+        loanNo: true,
+        weeklyAmount: true,
+        durationWeeks: true,
+        startDate: true,
+        endDate: true,
+        customer: {
+          select: {
+            id: true,
+            serialNo: true,
+            name: true,
+            phone: true,
+          },
+        },
+        payments: {
+          select: {
+            amountPaid: true,
+            paymentDate: true,
+          },
+          orderBy: {
+            paymentDate: "asc",
+          },
         },
       },
-      payments: {
-        select: {
-          amountPaid: true,
-          paymentDate: true,
-        },
-        orderBy: {
-          paymentDate: "asc",
+      orderBy: [{ startDate: "asc" }, { id: "asc" }],
+    }),
+
+    // 2. Count all matching records
+    prisma.loan.count({ where }),
+
+    // 3. Fetch payment information for summary cards
+    prisma.loan.findMany({
+      where,
+      select: {
+        weeklyAmount: true,
+        durationWeeks: true,
+        payments: {
+          select: {
+            amountPaid: true,
+          },
         },
       },
-    },
-    orderBy: {
-      startDate: "asc",
-    },
-  });
+    }),
+  ]);
+
+  return {
+    loans,
+    totalRecords,
+    summaryLoans,
+    currentPage: page,
+    pageSize: limit,
+    totalPages: Math.ceil(totalRecords / limit),
+  };
 };
 
 // Record a payment for a loan

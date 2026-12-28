@@ -15,6 +15,22 @@ function Collections() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [pagination, setPagination] = useState({
+    totalRecords: 0,
+    currentPage: 1,
+    pageSize: 10,
+    totalPages: 0,
+  });
+
+  const [summary, setSummary] = useState({
+    totalCustomers: 0,
+    collectedAmount: 0,
+    pendingAmount: 0,
+  });
+
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const [loading, setLoading] = useState(false);
@@ -32,10 +48,14 @@ function Collections() {
       const response = await api.get("/api/collections", {
         params: {
           day: day.toUpperCase(),
+          page: currentPage,
+          limit: pageSize,
         },
       });
 
       setCustomers(response.data.data);
+      setPagination(response.data.pagination);
+      setSummary(response.data.summary);
     } catch (error) {
       console.error("Failed to fetch collections:", error);
 
@@ -47,12 +67,12 @@ function Collections() {
     }
   };
 
-  // Fetch whenever collection day changes
+  // Fetch whenever day, page or page size changes
   useEffect(() => {
     fetchCollections();
-  }, [day]);
+  }, [day, currentPage, pageSize]);
 
-  // Search and filter
+  // Search and filter (existing client-side behavior)
   const filteredCustomers = useMemo(() => {
     return customers.filter((loan) => {
       const matchesQuery = `
@@ -69,17 +89,6 @@ function Collections() {
       return matchesQuery && matchesStatus;
     });
   }, [customers, query, filter]);
-
-  // Summary calculations
-  const collectedAmount = customers.reduce(
-    (total, loan) => total + Number(loan.totalPaid),
-    0,
-  );
-
-  const pendingAmount = customers.reduce(
-    (total, loan) => total + Number(loan.remainingBalance),
-    0,
-  );
 
   // Record payment
   const confirmPayment = async (loan, details) => {
@@ -99,10 +108,9 @@ function Collections() {
 
       setSuccess(response.data.message || "Payment recorded successfully");
 
-      // Close modal
       setSelectedCustomer(null);
 
-      // Refresh collection records
+      // Refresh current page
       await fetchCollections();
     } catch (error) {
       console.error("Failed to record payment:", error);
@@ -115,24 +123,26 @@ function Collections() {
 
   return (
     <div className="space-y-5">
-      {/* Collection Day Tabs */}
-      <CollectionDayTabs day={day} setDay={setDay} />
+      <CollectionDayTabs
+        day={day}
+        setDay={(newDay) => {
+          setDay(newDay);
+          setCurrentPage(1);
+        }}
+      />
 
-      {/* Success Message */}
       {success && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl p-4 text-sm">
           {success}
         </div>
       )}
 
-      {/* Summary Cards */}
       <CollectionSummaryCards
-        totalCustomers={customers.length}
-        collectedAmount={collectedAmount}
-        pendingAmount={pendingAmount}
+        totalCustomers={summary.totalCustomers}
+        collectedAmount={summary.collectedAmount}
+        pendingAmount={summary.pendingAmount}
       />
 
-      {/* Search and Filters */}
       <CollectionFilters
         query={query}
         setQuery={setQuery}
@@ -140,36 +150,39 @@ function Collections() {
         setFilter={setFilter}
       />
 
-      {/* Loading */}
       {loading && (
         <div className="text-center py-10 text-slate-500">
           Loading collections...
         </div>
       )}
 
-      {/* Error */}
       {!loading && error && (
         <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-4 text-sm">
           {error}
         </div>
       )}
 
-      {/* Empty State */}
       {!loading && !error && customers.length === 0 && (
         <div className="text-center py-10 text-slate-500">
           No active loan records found for {day}.
         </div>
       )}
 
-      {/* Collection Records */}
       {!loading && !error && customers.length > 0 && (
         <CollectionRecords
           customers={filteredCustomers}
           onCollect={setSelectedCustomer}
+          pagination={pagination}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(Number(size));
+            setCurrentPage(1);
+          }}
         />
       )}
 
-      {/* Collect Modal */}
       {selectedCustomer && (
         <CollectModal
           customer={{

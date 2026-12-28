@@ -4,16 +4,37 @@ import {
 } from "../services/collectionsService.js";
 
 // Get collections
+
 export const getCollectionsController = async (req, res) => {
   try {
     const { day } = req.query;
 
-    const collections = await getCollections(req.staffId, day);
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+
+    const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+
+    // Validate pagination
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters",
+      });
+    }
+
+    const result = await getCollections(req.staffId, day, page, limit);
 
     return res.status(200).json({
       success: true,
       message: "Collections fetched successfully",
-      data: collections,
+      data: result.collections,
+      pagination: result.pagination,
+      summary: result.summary,
     });
   } catch (error) {
     return res.status(400).json({

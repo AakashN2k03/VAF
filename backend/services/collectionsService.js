@@ -4,16 +4,18 @@ import {
 } from "../repositories/collectionsRepository.js";
 
 // Get collections for a particular staff member and collection day
-export const getCollections = async (staffId, day) => {
+
+export const getCollections = async (staffId, day, page = 1, limit = 10) => {
   const validDays = ["MONDAY", "WEDNESDAY"];
 
   if (!validDays.includes(day)) {
     throw new Error("Invalid collection day");
   }
 
-  const loans = await getCollectionsByStaffAndDay(staffId, day);
+  const result = await getCollectionsByStaffAndDay(staffId, day, page, limit);
 
-  const collections = loans.map((loan) => {
+  // Calculate current page collection records
+  const collections = result.loans.map((loan) => {
     const totalPaid = loan.payments.reduce(
       (total, payment) => total + Number(payment.amountPaid),
       0,
@@ -35,7 +37,43 @@ export const getCollections = async (staffId, day) => {
     };
   });
 
-  return collections;
+  // Calculate summary across ALL collection records
+  const totalCollected = result.summaryLoans.reduce((total, loan) => {
+    const loanPaid = loan.payments.reduce(
+      (sum, payment) => sum + Number(payment.amountPaid),
+      0,
+    );
+
+    return total + loanPaid;
+  }, 0);
+
+  const totalPending = result.summaryLoans.reduce((total, loan) => {
+    const loanPaid = loan.payments.reduce(
+      (sum, payment) => sum + Number(payment.amountPaid),
+      0,
+    );
+
+    const remaining = Number(loan.weeklyAmount) * loan.durationWeeks - loanPaid;
+
+    return total + Math.max(0, remaining);
+  }, 0);
+
+  return {
+    collections,
+
+    pagination: {
+      totalRecords: result.totalRecords,
+      currentPage: result.currentPage,
+      pageSize: result.pageSize,
+      totalPages: result.totalPages,
+    },
+
+    summary: {
+      totalCustomers: result.totalRecords,
+      collectedAmount: Number(totalCollected.toFixed(2)),
+      pendingAmount: Number(totalPending.toFixed(2)),
+    },
+  };
 };
 
 // Record a payment for a loan

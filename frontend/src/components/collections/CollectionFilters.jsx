@@ -15,7 +15,7 @@ function CollectionFilters({ query, setQuery, filter, setFilter }) {
       </div>
 
       <div className="flex gap-2 flex-wrap">
-        {["All", "Paid", "Unpaid", "Late"].map((option) => (
+        {["All", "Paid", "Unpaid"].map((option) => (
           <button
             key={option}
             type="button"

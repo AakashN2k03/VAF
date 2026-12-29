@@ -45,17 +45,74 @@ export const getRecentPayments = async (req, res) => {
 };
 
 // Get pending customers
+// Get pending customers for Dashboard preview
 export const getPendingCustomers = async (req, res) => {
   try {
-    const pendingCustomers = await fetchPendingCustomers();
+    const [overdueResult, upcomingResult] = await Promise.all([
+      fetchPendingCustomers({
+        type: "overdue",
+        page: 1,
+        limit: 5,
+      }),
+      fetchPendingCustomers({
+        type: "upcoming",
+        page: 1,
+        limit: 5,
+      }),
+    ]);
 
     return res.status(200).json({
       success: true,
       message: "Pending customers fetched successfully",
-      data: pendingCustomers,
+      data: {
+        overdue: overdueResult.customers,
+        currentUpcoming: upcomingResult.customers,
+      },
     });
   } catch (error) {
     console.error("Get Pending Customers Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch pending customers",
+    });
+  }
+};
+
+// Get paginated pending customers for Modal
+export const getPendingCustomerList = async (req, res) => {
+  try {
+    const type = req.query.type;
+    const search = req.query.search || "";
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+
+    const limit = Math.min(
+      50,
+      Math.max(1, parseInt(req.query.limit, 10) || 10),
+    );
+
+    if (!["overdue", "upcoming"].includes(type)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pending customer type",
+      });
+    }
+
+    const result = await fetchPendingCustomers({
+      type,
+      page,
+      limit,
+      search,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Pending customers fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Get Pending Customer List Error:", error);
 
     return res.status(500).json({
       success: false,

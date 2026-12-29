@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import PendingCustomersModal from "./PendingCustomersModal";
 
 function PendingCustomers({ search = "" }) {
   const [pendingData, setPendingData] = useState({
@@ -10,7 +11,11 @@ function PendingCustomers({ search = "" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch pending customers from backend
+  // Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalType, setModalType] = useState("overdue");
+
+  // Fetch Dashboard preview
   useEffect(() => {
     const fetchPendingCustomers = async () => {
       try {
@@ -33,7 +38,7 @@ function PendingCustomers({ search = "" }) {
     fetchPendingCustomers();
   }, []);
 
-  // Search filter
+  // Filter Dashboard preview
   const filterCustomers = (customers) => {
     return customers.filter((customer) =>
       `${customer.customerName} ${customer.customerId} ${customer.loanNo}`
@@ -42,8 +47,47 @@ function PendingCustomers({ search = "" }) {
     );
   };
 
-  const overdueCustomers = filterCustomers(pendingData.overdue);
-  const upcomingCustomers = filterCustomers(pendingData.currentUpcoming);
+  // Allocate a maximum of four records dynamically
+  const getPreviewCustomers = () => {
+    const overdue = filterCustomers(pendingData.overdue);
+    const upcoming = filterCustomers(pendingData.currentUpcoming);
+
+    // Initially allocate two records to each section
+    const overdueCount = Math.min(2, overdue.length);
+    const upcomingCount = Math.min(2, upcoming.length);
+
+    let remainingSlots = 4 - overdueCount - upcomingCount;
+
+    // Fill unused slots from whichever section has extra records
+    const extraOverdue = overdue.slice(overdueCount);
+    const extraUpcoming = upcoming.slice(upcomingCount);
+
+    let displayedOverdue = overdue.slice(0, overdueCount);
+    let displayedUpcoming = upcoming.slice(0, upcomingCount);
+
+    const additionalOverdue = Math.min(remainingSlots, extraOverdue.length);
+
+    displayedOverdue = [
+      ...displayedOverdue,
+      ...extraOverdue.slice(0, additionalOverdue),
+    ];
+
+    remainingSlots -= additionalOverdue;
+
+    const additionalUpcoming = Math.min(remainingSlots, extraUpcoming.length);
+
+    displayedUpcoming = [
+      ...displayedUpcoming,
+      ...extraUpcoming.slice(0, additionalUpcoming),
+    ];
+
+    return {
+      overdue: displayedOverdue,
+      upcoming: displayedUpcoming,
+    };
+  };
+
+  const previewCustomers = getPreviewCustomers();
 
   // Format currency
   const formatCurrency = (amount) => {
@@ -64,7 +108,7 @@ function PendingCustomers({ search = "" }) {
     });
   };
 
-  // Reusable customer list
+  // Render customer list
   const renderCustomers = (customers, type) => {
     if (customers.length === 0) {
       return (
@@ -75,10 +119,10 @@ function PendingCustomers({ search = "" }) {
     }
 
     return (
-      <div className="space-y-4">
-        {customers.map((customer, index) => (
+      <div className="space-y-5">
+        {customers.map((customer) => (
           <div
-            key={`${customer.loanId}-${customer.installmentNumber}-${index}`}
+            key={customer.installmentId}
             className="flex justify-between items-center gap-3"
           >
             <div className="min-w-0">
@@ -98,11 +142,17 @@ function PendingCustomers({ search = "" }) {
 
             <div className="text-right shrink-0">
               <p className="text-sm font-semibold">
-                {formatCurrency(customer.amountDue)}
+                {formatCurrency(customer.totalDue)}
               </p>
 
+              {customer.lateFee > 0 && (
+                <p className="text-xs text-red-500 mt-1">
+                  Includes {formatCurrency(customer.lateFee)} late fee
+                </p>
+              )}
+
               <span
-                className={`inline-block text-xs px-3 py-1 rounded-full mt-1 ${
+                className={`inline-block text-xs px-3 py-1 rounded-full mt-2 ${
                   type === "overdue"
                     ? "bg-red-50 text-red-600"
                     : "bg-amber-50 text-amber-700"
@@ -136,41 +186,63 @@ function PendingCustomers({ search = "" }) {
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-6">
-      <h3 className="font-semibold text-lg mb-6">Pending customers</h3>
+    <>
+      <div className="bg-white border border-slate-200 rounded-2xl p-6">
+        <h3 className="font-semibold text-lg mb-6">Pending customers</h3>
 
-      {/* Overdue Collections */}
-      <div className="mb-7">
-        <div className="flex items-center justify-between mb-4">
-          <h4 className="text-sm font-semibold text-red-600">
-            Overdue collections
-          </h4>
+        {/* Overdue Collections */}
+        <div className="mb-7">
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="text-sm font-semibold text-red-600">
+              Overdue collections
+            </h4>
 
-          <span className="text-xs text-slate-400">
-            {overdueCustomers.length} records
-          </span>
+            <button
+              onClick={() => {
+                setModalType("overdue");
+                setIsModalOpen(true);
+              }}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700"
+            >
+              View All
+            </button>
+          </div>
+
+          {renderCustomers(previewCustomers.overdue, "overdue")}
         </div>
 
-        {renderCustomers(overdueCustomers, "overdue")}
-      </div>
+        <div className="border-t border-slate-100 my-6" />
 
-      <div className="border-t border-slate-100 my-6" />
+        {/* Upcoming Collections */}
+        <div>
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="text-sm font-semibold text-amber-700">
+              Current / Upcoming collections
+            </h4>
 
-      {/* Current / Upcoming Collections */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <h4 className="text-sm font-semibold text-amber-700">
-            Current / Upcoming collections
-          </h4>
+            <button
+              onClick={() => {
+                setModalType("upcoming");
+                setIsModalOpen(true);
+              }}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700"
+            >
+              View All
+            </button>
+          </div>
 
-          <span className="text-xs text-slate-400">
-            {upcomingCustomers.length} records
-          </span>
+          {renderCustomers(previewCustomers.upcoming, "upcoming")}
         </div>
-
-        {renderCustomers(upcomingCustomers, "upcoming")}
       </div>
-    </div>
+
+      {/* Separate Modal Component */}
+      {isModalOpen && (
+        <PendingCustomersModal
+          type={modalType}
+          onClose={() => setIsModalOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

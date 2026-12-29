@@ -167,50 +167,142 @@ export const getRecentPayments = async () => {
   return payments;
 };
 
-// Get active loans with customer and payment details
-export const getPendingCustomerLoans = async () => {
-  const loans = await prisma.loan.findMany({
-    where: {
+// Get active loans with customer and instalment details
+
+export const getPendingCustomerLoans = async ({
+  type,
+  today,
+  nextCollectionDate,
+  skip = 0,
+  take = 10,
+  search = "",
+}) => {
+  const searchTerm = search.trim();
+
+  // Build the instalment date condition
+  let dueDateCondition = {};
+
+  if (type === "overdue") {
+    dueDateCondition = {
+      lt: today,
+    };
+  } else if (type === "upcoming") {
+    const nextDay = new Date(
+      nextCollectionDate.getTime() + 24 * 60 * 60 * 1000,
+    );
+
+    dueDateCondition = {
+      gte: nextCollectionDate,
+      lt: nextDay,
+    };
+  }
+
+  // Base database filters
+  const where = {
+    status: "PENDING",
+
+    dueDate: dueDateCondition,
+
+    loan: {
       status: "ACTIVE",
+
       customer: {
         isDeleted: false,
       },
     },
+  };
 
-    select: {
-      id: true,
-      loanNo: true,
-      principalAmount: true,
-      weeklyAmount: true,
-      startDate: true,
-      durationWeeks: true,
+  // Add search conditions
+  if (searchTerm) {
+    const searchConditions = [
+      {
+        loan: {
+          loanNo: {
+            contains: searchTerm,
+          },
+        },
+      },
+      {
+        loan: {
+          customer: {
+            name: {
+              contains: searchTerm,
+            },
+          },
+        },
+      },
+    ];
 
-      customer: {
-        select: {
-          id: true,
-          name: true,
-          collectionDay: true,
+    // Customer ID search
+    const customerId = Number(searchTerm);
+
+    if (Number.isInteger(customerId) && customerId > 0) {
+      searchConditions.push({
+        loan: {
+          customer: {
+            id: customerId,
+          },
+        },
+      });
+    }
+
+    where.AND = [
+      {
+        OR: searchConditions,
+      },
+    ];
+  }
+
+  // Fetch only the requested page
+  const [installments, totalRecords] = await Promise.all([
+    prisma.loanInstallment.findMany({
+      where,
+
+      select: {
+        id: true,
+        installmentNo: true,
+        dueDate: true,
+        amountDue: true,
+        lateFee: true,
+
+        loan: {
+          select: {
+            id: true,
+            loanNo: true,
+
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                collectionDay: true,
+              },
+            },
+          },
         },
       },
 
-      payments: {
-        select: {
-          id: true,
-          amountPaid: true,
-          paymentDate: true,
+      orderBy: [
+        {
+          dueDate: "asc",
         },
-        orderBy: {
-          paymentDate: "asc",
+        {
+          id: "asc",
         },
-      },
-    },
+      ],
 
-    orderBy: {
-      startDate: "asc",
-    },
-  });
+      skip,
+      take,
+    }),
 
-  return loans;
+    prisma.loanInstallment.count({
+      where,
+    }),
+  ]);
+
+  return {
+    installments,
+    totalRecords,
+  };
 };
 
 // Get loan schedules and payment histories for collection overview

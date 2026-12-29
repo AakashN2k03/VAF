@@ -83,67 +83,63 @@ const getNextCollectionDate = (today) => {
 // PENDING CUSTOMERS
 // ==========================================
 
-export const fetchPendingCustomers = async () => {
-  const loans = await getPendingCustomerLoans();
-
+export const fetchPendingCustomers = async ({
+  type = "overdue",
+  page = 1,
+  limit = 10,
+  search = "",
+}) => {
   const today = getISTDateOnly();
   const nextCollectionDate = getNextCollectionDate(today);
 
-  const overdue = [];
-  const currentUpcoming = [];
+  // Calculate pagination offset
+  const skip = (page - 1) * limit;
 
-  for (const loan of loans) {
-    const weeklyAmount = Number(loan.weeklyAmount);
+  // Fetch only the requested page from the database
+  const result = await getPendingCustomerLoans({
+    type,
+    today,
+    nextCollectionDate,
+    skip,
+    take: limit,
+    search,
+  });
 
-    if (weeklyAmount <= 0) continue;
+  // Format instalment records for the frontend
+  const customers = result.installments.map((installment) => {
+    const dueDate = getISTDateOnly(installment.dueDate);
 
-    // Calculate total amount paid
-    const totalPaid = loan.payments.reduce(
-      (sum, payment) => sum + Number(payment.amountPaid),
-      0,
-    );
+    const amountDue = Number(installment.amountDue);
+    const storedLateFee = Number(installment.lateFee);
 
-    // Oldest-due-first allocation
-    const paidInstallments = Math.min(
-      loan.durationWeeks,
-      Math.floor(totalPaid / weeklyAmount),
-    );
+    // Flat ₹200 late fee for instalments due today or earlier.
+    const calculatedLateFee = dueDate <= today ? 200 : 0;
 
-    const startDate = getISTDateOnly(loan.startDate);
+    const lateFee = Math.max(storedLateFee, calculatedLateFee);
 
-    // Generate weekly instalments
-    for (let i = 0; i < loan.durationWeeks; i++) {
-      // Skip already paid instalments
-      if (i < paidInstallments) continue;
-
-      const dueDate = addDays(startDate, i * 7);
-
-      const installment = {
-        customerId: loan.customer.id,
-        customerName: loan.customer.name,
-        loanId: loan.id,
-        loanNo: loan.loanNo,
-        collectionDay: loan.customer.collectionDay,
-        installmentNumber: i + 1,
-        amountDue: weeklyAmount,
-        dueDate,
-      };
-
-      // Previous missed collections
-      if (dueDate < today) {
-        overdue.push(installment);
-      }
-
-      // Today's or next collection day's instalments
-      else if (dueDate.getTime() === nextCollectionDate.getTime()) {
-        currentUpcoming.push(installment);
-      }
-    }
-  }
+    return {
+      installmentId: installment.id,
+      customerId: installment.loan.customer.id,
+      customerName: installment.loan.customer.name,
+      loanId: installment.loan.id,
+      loanNo: installment.loan.loanNo,
+      collectionDay: installment.loan.customer.collectionDay,
+      installmentNumber: installment.installmentNo,
+      amountDue,
+      lateFee,
+      totalDue: amountDue + lateFee,
+      dueDate,
+    };
+  });
 
   return {
-    overdue,
-    currentUpcoming,
+    customers,
+    pagination: {
+      page,
+      limit,
+      totalRecords: result.totalRecords,
+      totalPages: Math.ceil(result.totalRecords / limit),
+    },
   };
 };
 

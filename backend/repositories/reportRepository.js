@@ -35,11 +35,17 @@ const loanSelect = {
   payments: {
     select: {
       amountPaid: true,
+      installmentAmountPaid: true,
+      lateFeePaid: true,
+      onlineCharge: true,
       paymentDate: true,
       paymentMode: true,
       collectedBy: { select: { name: true } },
     },
-    orderBy: [{ paymentDate: "asc" }, { id: "asc" }],
+    // Order in which payments were recorded, which is the order weeks are settled in.
+    // This needs an auto-increment id. If Payment.id is a uuid or cuid, use:
+    // orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    orderBy: [{ id: "asc" }],
   },
 };
 

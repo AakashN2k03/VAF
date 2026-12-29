@@ -31,11 +31,30 @@ import {
 */
 
 // ==========================================
+// RATES FOR OLD PAYMENTS
+// ==========================================
+
+// Only used for old payments that have no saved breakdown.
+// BEFORE you change a rate in config/reportRules.js: replace the two names below with
+// the old numbers, then add a new line with the start date of the new rates.
+// Keep the oldest line first. Example:
+//   { from: "2000-01-01", penalty: 30, gpayCharge: 20 },
+//   { from: "2027-04-01", penalty: 50, gpayCharge: 50 },
+const RATE_HISTORY = [
+  { from: "2000-01-01", penalty: PENALTY_PER_LATE_WEEK, gpayCharge: GPAY_CHARGE },
+];
+
+const rateOn = (date) =>
+  RATE_HISTORY.findLast((rate) => rate.from <= date) ?? RATE_HISTORY[0];
+
+// ==========================================
 // SMALL HELPERS
 // ==========================================
 
 const sum = (rows, key) =>
   Number(rows.reduce((total, row) => total + (row[key] || 0), 0).toFixed(2));
+
+const toPaise = (value) => Math.round(Number(value) * 100);
 
 const countText = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -65,18 +84,23 @@ const periodText = (from, to, day) => {
   return day === "ALL" ? text : `${text}, ${dayName(day)} customers only`;
 };
 
-const CHARGES_NOTE = `Penalty (₹${PENALTY_PER_LATE_WEEK} for each late week) and GPay charge (₹${GPAY_CHARGE} for each GPay payment) are calculated from the due date and payment mode. They are not part of the recorded payment.`;
+const CHARGES_NOTE = "Collected is the instalment amount. Penalty and GPay charge are shown separately.";
+
+const OLD_PAYMENT_NOTE =
+  "For older payments, penalty is counted only on the payment that completes a week. A week that is still partly paid can show a penalty in the pending list but not on the payment.";
+
+const oldPaymentNotes = (payments) =>
+  payments.some((payment) => payment.estimated) ? [OLD_PAYMENT_NOTE] : [];
 
 // ==========================================
 // LOAN CALCULATIONS
 // ==========================================
 
 // Work out which weeks of a loan are paid, which are not, and the charges on each payment.
-// Payments always clear the oldest unpaid week first (same rule as the dashboard).
+// Payments are applied in the order they were recorded (the repository sorts them),
+// and always clear the oldest unpaid week first.
 // Amounts are added up in paise so that decimals never drift.
 const prepareLoan = (loan) => {
-  const toPaise = (value) => Math.round(Number(value) * 100);
-
   const weekly = toPaise(loan.weeklyAmount);
   // weekly x weeks can differ from the principal by a few paise because of rounding
   const repayable = Math.min(
@@ -92,6 +116,7 @@ const prepareLoan = (loan) => {
       dueDate: addDays(startDate, i * 7),
       due, // amount to pay this week
       left: due, // amount still not paid
+      parts: [], // what was paid towards this week, and on which date
     };
   });
 
@@ -100,7 +125,13 @@ const prepareLoan = (loan) => {
 
   const payments = loan.payments.map((payment) => {
     const date = toISTDate(payment.paymentDate);
-    let money = toPaise(payment.amountPaid);
+    // older payments may not have the breakdown saved (value is 0)
+    const hasBreakdown = Number(payment.installmentAmountPaid) > 0;
+    const installmentPaid = hasBreakdown
+      ? payment.installmentAmountPaid
+      : payment.amountPaid;
+    const rate = rateOn(date);
+    let money = toPaise(installmentPaid);
     let firstWeek = null;
     let lastWeek = null;
     let lateWeeks = 0;
@@ -114,6 +145,7 @@ const prepareLoan = (loan) => {
       lastWeek = week.weekNo;
       week.left -= used;
       money -= used;
+      week.parts.push({ date, paise: used });
 
       if (week.left > 0) break;
       if (date > week.dueDate) lateWeeks += 1;
@@ -124,14 +156,21 @@ const prepareLoan = (loan) => {
       date,
       week: firstWeek === lastWeek ? `${firstWeek ?? "-"}` : `${firstWeek}-${lastWeek}`,
       mode: payment.paymentMode === "GPAY" ? "GPay" : "Cash",
-      amount: Number(payment.amountPaid),
+      amount: Number(installmentPaid),
       lateWeeks,
-      penalty: lateWeeks * PENALTY_PER_LATE_WEEK,
-      gpayCharge: payment.paymentMode === "GPAY" ? GPAY_CHARGE : 0,
+      estimated: !hasBreakdown,
+      penalty: hasBreakdown
+        ? Number(payment.lateFeePaid)
+        : lateWeeks * rate.penalty,
+      gpayCharge: hasBreakdown
+        ? Number(payment.onlineCharge)
+        : payment.paymentMode === "GPAY" ? rate.gpayCharge : 0,
       balanceAfter: Math.max(balance, 0) / 100,
       collectedBy: payment.collectedBy.name,
     };
   });
+
+  const unsettled = Math.max(balance, 0) / 100;
 
   return {
     loanNo: loan.loanNo,
@@ -152,9 +191,12 @@ const prepareLoan = (loan) => {
     cashGiven: Number(loan.disbursedAmount),
     weekly: Number(loan.weeklyAmount),
     durationWeeks: loan.durationWeeks,
+    repayable: repayable / 100,
     weeksPaid: current,
     paid: sum(payments, "amount"),
-    balance: Math.max(balance, 0) / 100,
+    // only an active loan is still owed money, a closed loan's remainder is written off
+    balance: loan.status === "ACTIVE" ? unsettled : 0,
+    writtenOff: loan.status === "COMPLETED" ? unsettled : 0,
     payments,
     unpaidWeeks: weeks
       .filter((week) => week.left > 0)
@@ -168,19 +210,35 @@ const loadLoans = async (day = "ALL", where = {}) => {
   return day === "ALL" ? loans : loans.filter((loan) => loan.day === day);
 };
 
-// One row per loan that still has unpaid weeks due between the two dates
-const getPendingRows = (loans, from, to, today) =>
+// A closed loan has nothing pending for waived weeks, so only its paid weeks count
+const countableWeeks = (loan) =>
+  loan.status === "ACTIVE"
+    ? loan.weeks
+    : loan.weeks.filter((week) => week.left === 0);
+
+// Paise that were still unpaid on a week at the end of the given date
+const leftAsOf = (week, date) =>
+  week.parts
+    .filter((part) => part.date <= date)
+    .reduce((left, part) => left - part.paise, week.due);
+
+// One row per loan that had unpaid weeks, due between the two dates, on the asOf date
+const getPendingRows = (loans, from, to, asOf) =>
   loans
-    .filter((loan) => loan.isListed && loan.status === "ACTIVE")
+    .filter((loan) => loan.isListed)
     .map((loan) => {
-      const unpaid = loan.unpaidWeeks.filter((week) =>
-        isBetween(week.dueDate, from, to),
+      const weeks = countableWeeks(loan).map((week) => ({
+        dueDate: week.dueDate,
+        amount: leftAsOf(week, asOf) / 100,
+      }));
+      const unpaid = weeks.filter(
+        (week) => week.amount > 0 && isBetween(week.dueDate, from, to),
       );
       if (unpaid.length === 0) return null;
 
-      const lateWeeks = unpaid.filter((week) => week.dueDate < today).length;
+      const lateWeeks = unpaid.filter((week) => week.dueDate < asOf).length;
       const amount = sum(unpaid, "amount");
-      const penalty = lateWeeks * PENALTY_PER_LATE_WEEK;
+      const penalty = lateWeeks * rateOn(asOf).penalty;
 
       return {
         card: loan.card,
@@ -190,11 +248,11 @@ const getPendingRows = (loans, from, to, today) =>
         day: dayName(loan.day),
         weeks: unpaid.length,
         oldestDue: unpaid[0].dueDate,
-        daysOverdue: diffDays(today, unpaid[0].dueDate),
+        daysOverdue: diffDays(asOf, unpaid[0].dueDate),
         amount,
         penalty,
         total: amount + penalty,
-        balance: loan.balance,
+        balance: sum(weeks, "amount"),
       };
     })
     .filter(Boolean)
@@ -255,6 +313,7 @@ const collectionsReport = async ({ from, to, day }, today) => {
           gpayCharge: payment.gpayCharge,
           total: payment.amount + payment.penalty + payment.gpayCharge,
           lateWeeks: payment.lateWeeks,
+          estimated: payment.estimated,
         })),
     )
     .sort((a, b) => b.date.localeCompare(a.date) || byCard(a, b));
@@ -265,8 +324,9 @@ const collectionsReport = async ({ from, to, day }, today) => {
     return {
       date,
       payments: list.length,
-      cash: sum(list.filter((row) => row.mode === "Cash"), "amount"),
-      gpay: sum(list.filter((row) => row.mode === "GPay"), "amount"),
+      // money actually received, including penalty and GPay charge
+      cash: sum(list.filter((row) => row.mode === "Cash"), "total"),
+      gpay: sum(list.filter((row) => row.mode === "GPay"), "total"),
       amount: sum(list, "amount"),
       penalty: sum(list, "penalty"),
       gpayCharge: sum(list, "gpayCharge"),
@@ -274,15 +334,16 @@ const collectionsReport = async ({ from, to, day }, today) => {
     };
   });
 
-  // Weeks that fell due in the period: how much of it is paid by now
+  // Weeks that fell due in the period: how much was paid by the end of the period
   const dueWeeks = loans
     .filter((loan) => loan.isListed)
     .flatMap((loan) =>
-      loan.weeks
+      countableWeeks(loan)
         .filter((week) => isBetween(week.dueDate, from, lastDate))
-        // a closed loan has nothing pending, so only its paid weeks count
-        .filter((week) => loan.status === "ACTIVE" || week.left === 0)
-        .map((week) => ({ due: week.due / 100, left: week.left / 100 })),
+        .map((week) => ({
+          due: week.due / 100,
+          left: leftAsOf(week, lastDate) / 100,
+        })),
     );
   const notPaid = dueWeeks.filter((week) => week.left > 0);
   const notPaidAmount = sum(notPaid, "left");
@@ -344,8 +405,8 @@ const collectionsReport = async ({ from, to, day }, today) => {
         columns: [
           col("date", "Payment date", "date"),
           col("payments", "Payments", "number"),
-          col("cash", "Cash", "money"),
-          col("gpay", "GPay", "money"),
+          col("cash", "Cash received", "money"),
+          col("gpay", "GPay received", "money"),
           col("amount", "Collected", "money"),
           col("penalty", "Penalty", "money"),
           col("gpayCharge", "GPay charge", "money"),
@@ -390,12 +451,17 @@ const collectionsReport = async ({ from, to, day }, today) => {
         emptyText: "No payments received in this period.",
       },
       pendingSection(
-        getPendingRows(loans, from, lastDate, today),
-        "Who has not paid for this period",
-        "Nobody is pending for this period.",
+        getPendingRows(loans, from, lastDate, lastDate),
+        "Who had not paid by the end of this period",
+        "Nobody was pending for this period.",
       ),
     ],
-    notes: [CHARGES_NOTE],
+    notes: [
+      CHARGES_NOTE,
+      "Cash received and GPay received include penalty and GPay charge.",
+      `Paid and not paid are shown as they stood on ${formatDate(lastDate)}.`,
+      ...oldPaymentNotes(rows),
+    ],
   };
 };
 
@@ -406,6 +472,7 @@ const collectionsReport = async ({ from, to, day }, today) => {
 const pendingReport = async ({ from, to, day }, today) => {
   const loans = await loadLoans(day);
   const lastDate = !to || to > today ? today : to;
+  // this is a list to collect from, so it is always as of today
   const rows = getPendingRows(loans, from, lastDate, today);
 
   const groups = [
@@ -442,7 +509,7 @@ const pendingReport = async ({ from, to, day }, today) => {
         label: "Penalty",
         value: sum(rows, "penalty"),
         format: "money",
-        note: `₹${PENALTY_PER_LATE_WEEK} for each late week`,
+        note: `₹${rateOn(today).penalty} for each late week`,
       },
       {
         label: "Total to collect",
@@ -467,7 +534,7 @@ const pendingReport = async ({ from, to, day }, today) => {
     ],
     notes: [
       `Weeks that are due after ${formatDate(today)} are not included. 0 days overdue means the payment is due today.`,
-      `Penalty (₹${PENALTY_PER_LATE_WEEK} for each late week) is calculated from the due date. A GPay charge of ₹${GPAY_CHARGE} is extra if the customer pays by GPay.`,
+      `Penalty (₹${rateOn(today).penalty} for each late week) is calculated from the due date. A GPay charge of ₹${rateOn(today).gpayCharge} is extra if the customer pays by GPay.`,
     ],
   };
 };
@@ -542,7 +609,6 @@ const newCustomersReport = async ({ from, to, day }) => {
           col("phone", "Phone"),
           col("day", "Day"),
           col("guarantor", "Guarantor"),
-          col("addedBy", "Added by"),
           col("loanNo", "Loan no"),
           col("firstDue", "First due date", "date"),
           col("principal", "Loan amount", "money"),
@@ -600,7 +666,6 @@ const loansGivenReport = async ({ from, to, day }) => {
           col("name", "Customer"),
           col("phone", "Phone"),
           col("day", "Day"),
-          col("givenBy", "Given by"),
           col("startDate", "First due", "date"),
           col("endDate", "Last due", "date"),
           col("durationWeeks", "Weeks", "number"),
@@ -632,8 +697,8 @@ const getOverdue = (loan, today) =>
     : 0;
 
 const getLoanState = (loan, overdue) => {
+  if (loan.writtenOff > 0) return "Closed";
   if (loan.balance === 0) return "Fully paid";
-  if (loan.status === "COMPLETED") return "Closed";
   return overdue > 0 ? "Overdue" : "On time";
 };
 
@@ -657,6 +722,7 @@ const loanStatusReport = async ({ day }, today) => {
         principal: loan.principal,
         paid: loan.paid,
         balance: loan.balance,
+        writtenOff: loan.writtenOff,
         overdue,
       };
     })
@@ -668,6 +734,7 @@ const loanStatusReport = async ({ day }, today) => {
     );
 
   const countState = (state) => rows.filter((row) => row.state === state).length;
+  const writtenOff = sum(rows, "writtenOff");
 
   return {
     title: "Loan Payment Status Report",
@@ -687,14 +754,21 @@ const loanStatusReport = async ({ day }, today) => {
         format: "money",
         note: "Part of the balance",
       },
+      {
+        label: "Written off",
+        value: writtenOff,
+        format: "money",
+        note: countText(countState("Closed"), "closed loan"),
+      },
     ],
     chart: rows.length
       ? {
-          title: "Paid and still to receive",
+          title: "Paid, still to receive and written off",
           format: "money",
           items: [
             { label: "Paid", value: sum(rows, "paid") },
             { label: "Balance", value: sum(rows, "balance"), pending: true },
+            ...(writtenOff > 0 ? [{ label: "Written off", value: writtenOff }] : []),
           ],
         }
       : null,
@@ -715,6 +789,7 @@ const loanStatusReport = async ({ day }, today) => {
           col("principal", "Loan amount", "money"),
           col("paid", "Paid", "money"),
           col("balance", "Balance", "money"),
+          col("writtenOff", "Written off", "money"),
           col("overdue", "Overdue", "money"),
         ],
         rows,
@@ -722,6 +797,7 @@ const loanStatusReport = async ({ day }, today) => {
           principal: sum(rows, "principal"),
           paid: sum(rows, "paid"),
           balance: sum(rows, "balance"),
+          writtenOff,
           overdue: sum(rows, "overdue"),
         },
         emptyText: "No loans found.",
@@ -735,6 +811,22 @@ const loanStatusReport = async ({ day }, today) => {
 // 6. CUSTOMER STATEMENT
 // ==========================================
 
+// Show payments by date, with a running balance that follows the same order
+const statementRows = (loan) => {
+  let balance = toPaise(loan.repayable);
+
+  return [...loan.payments]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((payment) => {
+      balance -= toPaise(payment.amount);
+      return {
+        ...payment,
+        week: payment.week === "-" ? "-" : `${payment.week} of ${loan.durationWeeks}`,
+        balanceAfter: Math.max(balance, 0) / 100,
+      };
+    });
+};
+
 const customerStatement = async ({ customerId }, today) => {
   const customer = await getCustomerById(customerId);
   if (!customer) return null;
@@ -746,14 +838,13 @@ const customerStatement = async ({ customerId }, today) => {
   const latest = loans[0];
 
   const sections = loans.flatMap((loan) => {
-    const paymentRows = loan.payments.map((payment) => ({
-      ...payment,
-      week: payment.week === "-" ? "-" : `${payment.week} of ${loan.durationWeeks}`,
-    }));
+    const paymentRows = statementRows(loan);
+    const writtenOffText =
+      loan.writtenOff > 0 ? `, ₹${loan.writtenOff} written off` : "";
 
     const list = [
       {
-        title: `Loan ${loan.loanNo}: payments made (${loan.weeksPaid} of ${loan.durationWeeks} weeks paid)`,
+        title: `Loan ${loan.loanNo}: payments made (${loan.weeksPaid} of ${loan.durationWeeks} weeks paid${writtenOffText})`,
         sheet: `${loan.loanNo} paid`,
         columns: [
           col("date", "Paid on", "date"),
@@ -787,7 +878,7 @@ const customerStatement = async ({ customerId }, today) => {
               ? "Due today"
               : "Upcoming",
           amount: week.amount,
-          penalty: late ? PENALTY_PER_LATE_WEEK : 0,
+          penalty: late ? rateOn(today).penalty : 0,
         };
       });
 
@@ -853,6 +944,9 @@ const customerStatement = async ({ customerId }, today) => {
             format: "money",
             note: "Without penalty",
           },
+          ...(latest.writtenOff > 0
+            ? [{ label: "Written off", value: latest.writtenOff, format: "money" }]
+            : []),
         ]
       : [],
     chart: latest
@@ -862,6 +956,9 @@ const customerStatement = async ({ customerId }, today) => {
           items: [
             { label: "Paid", value: latest.paid },
             { label: "Balance", value: latest.balance, pending: true },
+            ...(latest.writtenOff > 0
+              ? [{ label: "Written off", value: latest.writtenOff }]
+              : []),
           ],
         }
       : null,
@@ -877,7 +974,9 @@ const customerStatement = async ({ customerId }, today) => {
             emptyText: "This customer has no loans yet.",
           },
         ],
-    notes: latest ? [CHARGES_NOTE] : [],
+    notes: latest
+      ? [CHARGES_NOTE, ...oldPaymentNotes(loans.flatMap((loan) => loan.payments))]
+      : [],
   };
 };
 

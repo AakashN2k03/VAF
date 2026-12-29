@@ -504,8 +504,24 @@ function Customers() {
                         {customer.name}
                       </td>
 
-                      <td className="px-5 py-4 text-slate-600">
-                        {customer.phone}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-600">
+                            {customer.phone}
+                          </span>
+
+                          {customer.phone && (
+                            <a
+                              href={`tel:${customer.phone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Call ${customer.name}`}
+                              aria-label={`Call ${customer.name}`}
+                              className="p-2 rounded-lg text-[#0D7C72] hover:bg-emerald-50 transition"
+                            >
+                              <Phone size={16} />
+                            </a>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-4 text-slate-600">

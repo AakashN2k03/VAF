@@ -28,6 +28,7 @@ app.use("/api/collections", collectionsRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/payment-history", paymentHistoryRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 app.get("/", (req, res) => {
   res.send("Finance API is running");

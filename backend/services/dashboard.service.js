@@ -3,6 +3,8 @@ import {
   getRecentPayments,
   getPendingCustomerLoans,
   getCollectionOverviewData,
+  getLatePaymentsReceivedData,
+  getWeeklyCollectionTrendsData,
 } from "../repositories/dashboard.repository.js";
 
 // ==========================================
@@ -92,10 +94,8 @@ export const fetchPendingCustomers = async ({
   const today = getISTDateOnly();
   const nextCollectionDate = getNextCollectionDate(today);
 
-  // Calculate pagination offset
   const skip = (page - 1) * limit;
 
-  // Fetch only the requested page from the database
   const result = await getPendingCustomerLoans({
     type,
     today,
@@ -105,14 +105,12 @@ export const fetchPendingCustomers = async ({
     search,
   });
 
-  // Format instalment records for the frontend
   const customers = result.installments.map((installment) => {
     const dueDate = getISTDateOnly(installment.dueDate);
 
     const amountDue = Number(installment.amountDue);
     const storedLateFee = Number(installment.lateFee);
 
-    // Flat ₹200 late fee for instalments due today or earlier.
     const calculatedLateFee = dueDate <= today ? 200 : 0;
 
     const lateFee = Math.max(storedLateFee, calculatedLateFee);
@@ -147,145 +145,221 @@ export const fetchPendingCustomers = async ({
 // COLLECTION OVERVIEW
 // ==========================================
 
-// Find the most recent occurrence of a weekday
-const getMostRecentWeekday = (today, targetDay) => {
-  const currentDay = today.getUTCDay();
-  const daysToSubtract = (currentDay - targetDay + 7) % 7;
+// Get Monday of the current week (IST calendar date)
+const getCurrentWeekStart = (today) => {
+  const day = today.getUTCDay();
+  const daysFromMonday = (day + 6) % 7;
 
-  return addDays(today, -daysToSubtract);
+  return addDays(today, -daysFromMonday);
 };
 
-// ==========================================
-// ALLOCATE PAYMENTS TO INSTALMENTS
-// ==========================================
+// Calculate collection performance for Monday or Wednesday
+const calculateCollectionPerformance = (
+  installments,
+  targetDate,
+  targetDay,
+) => {
+  const scheduledInstallments = installments.filter((installment) => {
+    const dueDate = getISTDateOnly(installment.dueDate);
 
-const allocateLoanPayments = (loan) => {
-  const weeklyAmount = Number(loan.weeklyAmount);
+    return (
+      dueDate.getTime() === targetDate.getTime() &&
+      installment.loan.customer.collectionDay === targetDay
+    );
+  });
 
-  if (weeklyAmount <= 0) return [];
+  const customerTotals = new Map();
 
-  const startDate = getISTDateOnly(loan.startDate);
+  let totalExpected = 0;
+  let totalCollected = 0;
 
-  // Generate all weekly instalments
-  const installments = Array.from(
-    { length: loan.durationWeeks },
-    (_, index) => ({
-      dueDate: addDays(startDate, index * 7),
-      amountDue: weeklyAmount,
-      amountPaid: 0,
-    }),
-  );
+  for (const installment of scheduledInstallments) {
+    const amountDue = Number(installment.amountDue);
 
-  // Sort payments by payment date
-  const payments = [...loan.payments].sort(
-    (a, b) => new Date(a.paymentDate) - new Date(b.paymentDate),
-  );
+    const amountCollected = installment.allocations
+      .filter((allocation) => {
+        const paymentDate = getISTDateOnly(allocation.payment.paymentDate);
 
-  // Allocate each payment to the oldest eligible instalment
-  for (const payment of payments) {
-    const paymentDate = getISTDateOnly(payment.paymentDate);
+        return paymentDate <= targetDate;
+      })
+      .reduce(
+        (sum, allocation) => sum + Number(allocation.installmentAmountApplied),
+        0,
+      );
 
-    let remaining = Math.round(Number(payment.amountPaid) * 100);
+    const collectedForInstallment = Math.min(amountCollected, amountDue);
 
-    for (const installment of installments) {
-      // Do not allocate payment to future instalments
-      if (installment.dueDate > paymentDate) continue;
+    totalExpected += amountDue;
+    totalCollected += collectedForInstallment;
 
-      const dueCents = Math.round(installment.amountDue * 100);
-      const paidCents = Math.round(installment.amountPaid * 100);
+    const customerId = installment.loan.customer.id;
 
-      const outstandingCents = dueCents - paidCents;
+    if (!customerTotals.has(customerId)) {
+      customerTotals.set(customerId, {
+        allInstallmentsPaid: true,
+      });
+    }
 
-      if (outstandingCents <= 0) continue;
+    const isPaid = amountCollected >= amountDue;
 
-      const allocated = Math.min(remaining, outstandingCents);
-
-      installment.amountPaid += allocated / 100;
-      remaining -= allocated;
-
-      if (remaining <= 0) break;
+    if (!isPaid) {
+      customerTotals.get(customerId).allInstallmentsPaid = false;
     }
   }
 
-  return installments;
+  const totalCustomers = customerTotals.size;
+
+  const paidCustomers = [...customerTotals.values()].filter(
+    (customer) => customer.allInstallmentsPaid,
+  ).length;
+
+  return {
+    date: targetDate.toISOString().slice(0, 10),
+    paidCustomers,
+    totalCustomers,
+    pendingCustomers: totalCustomers - paidCustomers,
+    totalCollected: Number(totalCollected.toFixed(2)),
+    totalExpected: Number(totalExpected.toFixed(2)),
+    collectionPercentage:
+      totalExpected > 0
+        ? Number(((totalCollected / totalExpected) * 100).toFixed(2))
+        : 0,
+  };
 };
 
 // ==========================================
-// CALCULATE COLLECTION PERFORMANCE
+// LATE PAYMENTS RECEIVED
+// ==========================================
+
+const calculateLatePaymentsReceived = (payments) => {
+  const lateCustomerIds = new Set();
+
+  let totalLateAmount = 0;
+
+  for (const payment of payments) {
+    const paymentDate = getISTDateOnly(payment.paymentDate);
+
+    const lateAllocations = payment.allocations.filter((allocation) => {
+      const dueDate = getISTDateOnly(allocation.installment.dueDate);
+
+      return paymentDate > dueDate;
+    });
+
+    if (lateAllocations.length === 0) {
+      continue;
+    }
+
+    lateCustomerIds.add(payment.loan.customer.id);
+
+    for (const allocation of lateAllocations) {
+      totalLateAmount += Number(allocation.installmentAmountApplied);
+    }
+  }
+
+  return {
+    totalLateAmount: Number(totalLateAmount.toFixed(2)),
+    lateCustomers: lateCustomerIds.size,
+  };
+};
+
+// ==========================================
+// FETCH COLLECTION OVERVIEW
 // ==========================================
 
 export const fetchCollectionOverview = async () => {
-  const loans = await getCollectionOverviewData();
-
   const today = getISTDateOnly();
 
-  // Latest Monday and Wednesday collection dates
-  const latestMonday = getMostRecentWeekday(today, 1);
-  const latestWednesday = getMostRecentWeekday(today, 3);
+  const weekStart = getCurrentWeekStart(today);
+  const weekEnd = addDays(weekStart, 7);
 
-  // Allocate payments to their oldest eligible instalments
-  const processedLoans = loans.map((loan) => ({
-    ...loan,
-    installments: allocateLoanPayments(loan),
-  }));
+  const monday = weekStart;
+  const wednesday = addDays(weekStart, 2);
 
-  // Calculate collection performance for a particular day
-  const calculatePerformance = (targetDate, targetDay) => {
-    const scheduledInstallments = [];
+  // Fetch scheduled instalments and late payments
+  const [installments, latePayments] = await Promise.all([
+    getCollectionOverviewData(weekStart, weekEnd),
+    getLatePaymentsReceivedData(weekStart, weekEnd),
+  ]);
 
-    for (const loan of processedLoans) {
-      if (loan.customer.collectionDay !== targetDay) continue;
-
-      for (const installment of loan.installments) {
-        if (installment.dueDate.getTime() === targetDate.getTime()) {
-          scheduledInstallments.push({
-            customerId: loan.customer.id,
-            amountDue: installment.amountDue,
-            amountPaid: installment.amountPaid,
-          });
-        }
-      }
-    }
-
-    // Customers who completed their instalment
-    const paidCustomers = new Set(
-      scheduledInstallments
-        .filter((item) => item.amountPaid >= item.amountDue)
-        .map((item) => item.customerId),
-    );
-
-    // Total expected collection
-    const totalExpected = scheduledInstallments.reduce(
-      (sum, item) => sum + item.amountDue,
-      0,
-    );
-
-    // Total amount allocated to these instalments
-    const totalCollected = scheduledInstallments.reduce(
-      (sum, item) => sum + Math.min(item.amountPaid, item.amountDue),
-      0,
-    );
-
-    // Unique scheduled customers
-    const totalCustomers = new Set(
-      scheduledInstallments.map((item) => item.customerId),
-    ).size;
-
-    return {
-      date: targetDate.toISOString().slice(0, 10),
-      paidCustomers: paidCustomers.size,
-      totalCustomers,
-      totalCollected,
-      totalExpected,
-      collectionPercentage:
-        totalExpected > 0
-          ? Number(((totalCollected / totalExpected) * 100).toFixed(2))
-          : 0,
-    };
-  };
+  const latePaymentSummary = calculateLatePaymentsReceived(latePayments);
 
   return {
-    monday: calculatePerformance(latestMonday, "MONDAY"),
-    wednesday: calculatePerformance(latestWednesday, "WEDNESDAY"),
+    monday: calculateCollectionPerformance(installments, monday, "MONDAY"),
+
+    wednesday: calculateCollectionPerformance(
+      installments,
+      wednesday,
+      "WEDNESDAY",
+    ),
+
+    latePaymentsReceived: latePaymentSummary,
   };
+};
+
+// ==========================================
+// WEEKLY COLLECTION TRENDS
+// ==========================================
+
+export const fetchWeeklyCollectionTrends = async () => {
+  const today = getISTDateOnly();
+
+  // Monday of the current week
+  const currentWeekStart = getCurrentWeekStart(today);
+
+  // Start date: Monday, six weeks before current week
+  const startDate = addDays(currentWeekStart, -42);
+
+  // End date: Monday of next week (exclusive)
+  const endDate = addDays(currentWeekStart, 7);
+
+  // Fetch all payments received during these seven weeks
+  const payments = await getWeeklyCollectionTrendsData(startDate, endDate);
+
+  // Create seven weekly records
+  const weeklyData = Array.from({ length: 7 }, (_, index) => {
+    const weekStart = addDays(startDate, index * 7);
+    const weekEnd = addDays(weekStart, 6);
+
+    const formatDate = (date) =>
+      new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }).format(date);
+
+    return {
+      weekNumber: index + 1,
+      weekStart: weekStart.toISOString().slice(0, 10),
+      weekEnd: weekEnd.toISOString().slice(0, 10),
+      weekLabel: `${formatDate(weekStart)} - ${formatDate(weekEnd)}`,
+      totalCollected: 0,
+    };
+  });
+
+  // Add each payment to its corresponding week
+  for (const payment of payments) {
+    const paymentDate = getISTDateOnly(payment.paymentDate);
+
+    const daysFromStart =
+      (paymentDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000);
+
+    const weekIndex = Math.floor(daysFromStart / 7);
+
+    if (weekIndex < 0 || weekIndex >= 7) {
+      continue;
+    }
+
+    const collectedAmount = payment.allocations.reduce(
+      (sum, allocation) => sum + Number(allocation.installmentAmountApplied),
+      0,
+    );
+
+    weeklyData[weekIndex].totalCollected += collectedAmount;
+  }
+
+  // Return formatted collection amounts
+  return weeklyData.map((week) => ({
+    ...week,
+    totalCollected: Number(week.totalCollected.toFixed(2)),
+  }));
 };

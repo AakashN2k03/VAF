@@ -3,6 +3,7 @@ import {
   fetchRecentPayments,
   fetchPendingCustomers,
   fetchCollectionOverview,
+  fetchWeeklyCollectionTrends,
 } from "../services/dashboard.service.js";
 
 export const getDashboardKpis = async (req, res) => {
@@ -140,6 +141,29 @@ export const getCollectionOverview = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch collection overview",
+    });
+  }
+};
+
+// ==========================================
+// WEEKLY COLLECTION TRENDS
+// ==========================================
+
+export const getWeeklyCollectionTrends = async (req, res) => {
+  try {
+    const weeklyTrends = await fetchWeeklyCollectionTrends();
+
+    return res.status(200).json({
+      success: true,
+      message: "Weekly collection trends fetched successfully",
+      data: weeklyTrends,
+    });
+  } catch (error) {
+    console.error("Get Weekly Collection Trends Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch weekly collection trends",
     });
   }
 };

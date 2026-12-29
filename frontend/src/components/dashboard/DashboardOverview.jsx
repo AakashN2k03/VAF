@@ -3,6 +3,7 @@ import CollectionOverview from "./CollectionOverview";
 import PendingCustomers from "./PendingCustomers";
 import RecentPayments from "./RecentPayments";
 import ReportsDownload from "./ReportsDownload";
+import WeeklyCollectionTrends from "./WeeklyCollectionTrends";
 
 function DashboardOverview({ search, onViewAll }) {
   return (
@@ -14,7 +15,7 @@ function DashboardOverview({ search, onViewAll }) {
         <CollectionOverview />
         <PendingCustomers search={search} />
       </section>
-
+      <WeeklyCollectionTrends />
       <RecentPayments onViewAll={onViewAll} />
 
       {/* Reports and Downloads */}

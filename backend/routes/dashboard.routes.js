@@ -5,6 +5,7 @@ import {
   getPendingCustomers,
   getPendingCustomerList,
   getCollectionOverview,
+  getWeeklyCollectionTrends,
 } from "../controllers/dashboard.controller.js";
 
 const router = express.Router();
@@ -19,5 +20,6 @@ router.get("/pending-customers", getPendingCustomers);
 router.get("/pending-customers/list", getPendingCustomerList);
 
 router.get("/collection-overview", getCollectionOverview);
+router.get("/weekly-collection-trends", getWeeklyCollectionTrends);
 
 export default router;

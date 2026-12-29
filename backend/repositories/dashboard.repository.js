@@ -24,12 +24,14 @@ const getTodayISTRange = () => {
   };
 };
 
-// Get Dashboard KPI data
+// ==========================================
+// DASHBOARD KPIs
+// ==========================================
+
 export const getDashboardKpis = async () => {
   const todayRange = getTodayISTRange();
 
   // 1. Total amount collected today
-  // Includes principal, late fees, and online payment charges.
   const collectedToday = await prisma.loanPayment.aggregate({
     where: {
       paymentDate: todayRange,
@@ -60,7 +62,7 @@ export const getDashboardKpis = async () => {
   // 3. Calculate total amount yet to collect.
   // Includes pending instalments due today or earlier.
   // Includes both Monday and Wednesday customers.
-  // Applies a flat ₹200 late fee per overdue instalment.
+  // Applies a flat ₹200 late fee per pending instalment.
 
   const todayInIndia = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -91,11 +93,8 @@ export const getDashboardKpis = async () => {
   });
 
   const yetToCollect = pendingInstallments.reduce((total, installment) => {
-    // Flat ₹200 fee for every unpaid instalment
-    // whose due date has passed or is today.
     const calculatedLateFee = new Prisma.Decimal(200);
 
-    // Preserve a higher late fee if one is already stored.
     const applicableLateFee = installment.lateFee.greaterThan(calculatedLateFee)
       ? installment.lateFee
       : calculatedLateFee;
@@ -126,7 +125,10 @@ export const getDashboardKpis = async () => {
   };
 };
 
-// Get the latest 10 payment transactions
+// ==========================================
+// RECENT PAYMENTS
+// ==========================================
+
 export const getRecentPayments = async () => {
   const payments = await prisma.loanPayment.findMany({
     where: {
@@ -167,7 +169,9 @@ export const getRecentPayments = async () => {
   return payments;
 };
 
-// Get active loans with customer and instalment details
+// ==========================================
+// PENDING CUSTOMER LOANS
+// ==========================================
 
 export const getPendingCustomerLoans = async ({
   type,
@@ -179,7 +183,6 @@ export const getPendingCustomerLoans = async ({
 }) => {
   const searchTerm = search.trim();
 
-  // Build the instalment date condition
   let dueDateCondition = {};
 
   if (type === "overdue") {
@@ -197,7 +200,6 @@ export const getPendingCustomerLoans = async ({
     };
   }
 
-  // Base database filters
   const where = {
     status: "PENDING",
 
@@ -212,7 +214,6 @@ export const getPendingCustomerLoans = async ({
     },
   };
 
-  // Add search conditions
   if (searchTerm) {
     const searchConditions = [
       {
@@ -233,7 +234,6 @@ export const getPendingCustomerLoans = async ({
       },
     ];
 
-    // Customer ID search
     const customerId = Number(searchTerm);
 
     if (Number.isInteger(customerId) && customerId > 0) {
@@ -253,7 +253,6 @@ export const getPendingCustomerLoans = async ({
     ];
   }
 
-  // Fetch only the requested page
   const [installments, totalRecords] = await Promise.all([
     prisma.loanInstallment.findMany({
       where,
@@ -305,51 +304,157 @@ export const getPendingCustomerLoans = async ({
   };
 };
 
-// Get loan schedules and payment histories for collection overview
-export const getCollectionOverviewData = async () => {
-  const loans = await prisma.loan.findMany({
+// ==========================================
+// COLLECTION OVERVIEW - INSTALMENTS
+// ==========================================
+
+export const getCollectionOverviewData = async (weekStart, weekEnd) => {
+  const installments = await prisma.loanInstallment.findMany({
     where: {
-      status: "ACTIVE",
-      customer: {
-        isDeleted: false,
+      dueDate: {
+        gte: weekStart,
+        lt: weekEnd,
+      },
+
+      loan: {
+        status: "ACTIVE",
+        customer: {
+          isDeleted: false,
+        },
       },
     },
 
     select: {
       id: true,
-      loanNo: true,
-      principalAmount: true,
-      weeklyAmount: true,
-      durationWeeks: true,
-      startDate: true,
-      endDate: true,
+      installmentNo: true,
+      dueDate: true,
+      amountDue: true,
       status: true,
 
-      customer: {
+      loan: {
         select: {
           id: true,
-          name: true,
-          collectionDay: true,
+          customer: {
+            select: {
+              id: true,
+              collectionDay: true,
+            },
+          },
         },
       },
 
-      payments: {
+      allocations: {
         select: {
-          id: true,
-          amountPaid: true,
-          paymentDate: true,
+          installmentAmountApplied: true,
+          lateFeeApplied: true,
+          payment: {
+            select: {
+              paymentDate: true,
+            },
+          },
         },
+      },
+    },
 
-        orderBy: {
-          paymentDate: "asc",
+    orderBy: [
+      {
+        dueDate: "asc",
+      },
+      {
+        id: "asc",
+      },
+    ],
+  });
+
+  return installments;
+};
+
+// ==========================================
+// COLLECTION OVERVIEW - LATE PAYMENTS
+// ==========================================
+
+export const getLatePaymentsReceivedData = async (weekStart, weekEnd) => {
+  return await prisma.loanPayment.findMany({
+    where: {
+      paymentDate: {
+        gte: weekStart,
+        lt: weekEnd,
+      },
+
+      loan: {
+        status: "ACTIVE",
+        customer: {
+          isDeleted: false,
+        },
+      },
+    },
+
+    select: {
+      id: true,
+      paymentDate: true,
+
+      loan: {
+        select: {
+          customer: {
+            select: {
+              id: true,
+            },
+          },
+        },
+      },
+
+      allocations: {
+        select: {
+          installmentAmountApplied: true,
+          installment: {
+            select: {
+              dueDate: true,
+            },
+          },
         },
       },
     },
 
     orderBy: {
-      startDate: "asc",
+      paymentDate: "asc",
+    },
+  });
+};
+
+// ==========================================
+// WEEKLY COLLECTION TRENDS
+// ==========================================
+
+export const getWeeklyCollectionTrendsData = async (startDate, endDate) => {
+  const payments = await prisma.loanPayment.findMany({
+    where: {
+      paymentDate: {
+        gte: startDate,
+        lt: endDate,
+      },
+
+      loan: {
+        customer: {
+          isDeleted: false,
+        },
+      },
+    },
+
+    select: {
+      id: true,
+      paymentDate: true,
+
+      allocations: {
+        select: {
+          installmentAmountApplied: true,
+        },
+      },
+    },
+
+    orderBy: {
+      paymentDate: "asc",
     },
   });
 
-  return loans;
+  return payments;
 };

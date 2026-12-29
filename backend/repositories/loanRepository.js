@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 // Create a new loan
 export const createLoan = async (loanData) => {
   return await prisma.$transaction(async (tx) => {
+    // 1. Create the loan
     const loan = await tx.loan.create({
       data: {
         ...loanData,
@@ -11,6 +12,47 @@ export const createLoan = async (loanData) => {
       },
     });
 
+    // 2. Calculate instalment amounts in paise
+    const totalPrincipalInPaise = Math.round(
+      Number(loan.principalAmount) * 100,
+    );
+
+    const weeklyAmountInPaise = Math.floor(
+      totalPrincipalInPaise / loan.durationWeeks,
+    );
+
+    // 3. Generate weekly instalments
+    const installments = Array.from(
+      { length: loan.durationWeeks },
+      (_, index) => {
+        const dueDate = new Date(loan.startDate);
+
+        dueDate.setUTCDate(dueDate.getUTCDate() + index * 7);
+
+        // Adjust the final instalment for any rounding difference
+        const amountInPaise =
+          index === loan.durationWeeks - 1
+            ? totalPrincipalInPaise -
+              weeklyAmountInPaise * (loan.durationWeeks - 1)
+            : weeklyAmountInPaise;
+
+        return {
+          installmentNo: index + 1,
+          dueDate,
+          amountDue: amountInPaise / 100,
+          lateFee: 0,
+          status: "PENDING",
+          loanId: loan.id,
+        };
+      },
+    );
+
+    // 4. Save all instalments
+    await tx.loanInstallment.createMany({
+      data: installments,
+    });
+
+    // 5. Generate final loan number
     const loanNo = `LN-${String(loan.id).padStart(6, "0")}`;
 
     return await tx.loan.update({
@@ -27,6 +69,11 @@ export const createLoan = async (loanData) => {
             serialNo: true,
             name: true,
             phone: true,
+          },
+        },
+        installments: {
+          orderBy: {
+            installmentNo: "asc",
           },
         },
       },
@@ -128,10 +175,12 @@ export const getLoansByStaffId = async (
           },
         },
 
-        // Fetch payments belonging to each loan
+        // Fetch principal paid separately from fees and charges
         payments: {
           select: {
-            amountPaid: true,
+            installmentAmountPaid: true,
+            lateFeePaid: true,
+            onlineCharge: true,
           },
         },
       },
@@ -152,17 +201,19 @@ export const getLoansByStaffId = async (
         principalAmount: true,
         payments: {
           select: {
-            amountPaid: true,
+            installmentAmountPaid: true,
+            lateFeePaid: true,
+            onlineCharge: true,
           },
         },
       },
     }),
   ]);
 
-  // Calculate Paid and Pending for each paginated loan
+  // Calculate paid and pending principal for each loan
   const loansWithPaymentSummary = loans.map((loan) => {
     const paidAmount = loan.payments.reduce(
-      (sum, payment) => sum + Number(payment.amountPaid),
+      (sum, payment) => sum + Number(payment.installmentAmountPaid),
       0,
     );
 
@@ -173,8 +224,8 @@ export const getLoansByStaffId = async (
 
     return {
       ...loan,
-      paidAmount,
-      pendingAmount,
+      paidAmount: Number(paidAmount.toFixed(2)),
+      pendingAmount: Number(pendingAmount.toFixed(2)),
     };
   });
 
@@ -191,7 +242,7 @@ export const getLoansByStaffId = async (
       .filter((loan) => loan.status === "ACTIVE")
       .reduce((total, loan) => {
         const paid = loan.payments.reduce(
-          (sum, payment) => sum + Number(payment.amountPaid),
+          (sum, payment) => sum + Number(payment.installmentAmountPaid),
           0,
         );
 
@@ -211,6 +262,9 @@ export const getLoansByStaffId = async (
       totalPages: Math.ceil(totalRecords / limit),
     },
 
-    summary,
+    summary: {
+      ...summary,
+      totalPending: Number(summary.totalPending.toFixed(2)),
+    },
   };
 };

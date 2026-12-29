@@ -1,4 +1,4 @@
-import { getAllPaymentHistory } from "../repositories/paymentHistory.js";
+import { getAllPaymentHistory } from "../repositories/paymentHistoryrepository.js";
 
 export const fetchAllPaymentHistory = async ({
   page,

@@ -39,7 +39,7 @@ function Collections() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Fetch collections
+  // Fetch collections.
   const fetchCollections = async () => {
     try {
       setLoading(true);
@@ -67,12 +67,12 @@ function Collections() {
     }
   };
 
-  // Fetch whenever day, page or page size changes
+  // Fetch whenever day, page or page size changes.
   useEffect(() => {
     fetchCollections();
   }, [day, currentPage, pageSize]);
 
-  // Search and filter (existing client-side behavior)
+  // Search and filter.
   const filteredCustomers = useMemo(() => {
     return customers.filter((loan) => {
       const matchesQuery = `
@@ -90,7 +90,7 @@ function Collections() {
     });
   }, [customers, query, filter]);
 
-  // Record payment
+  // Record payment.
   const confirmPayment = async (loan, details) => {
     try {
       setPaymentLoading(true);
@@ -110,7 +110,6 @@ function Collections() {
 
       setSelectedCustomer(null);
 
-      // Refresh current page
       await fetchCollections();
     } catch (error) {
       console.error("Failed to record payment:", error);
@@ -195,6 +194,9 @@ function Collections() {
             weeklyAmount: selectedCustomer.weeklyAmount,
             totalPaid: selectedCustomer.totalPaid,
             remainingBalance: selectedCustomer.remainingBalance,
+
+            // Pass pending instalments to the modal.
+            pendingInstallments: selectedCustomer.pendingInstallments || [],
           }}
           onClose={() => {
             if (!paymentLoading) {

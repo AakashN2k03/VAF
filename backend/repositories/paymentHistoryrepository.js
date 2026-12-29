@@ -104,8 +104,12 @@ export const getAllPaymentHistory = async ({
     select: {
       id: true,
       amountPaid: true,
+      installmentAmountPaid: true,
+      lateFeePaid: true,
+      onlineCharge: true,
       paymentDate: true,
       paymentMode: true,
+
       loan: {
         select: {
           loanNo: true,
@@ -132,6 +136,9 @@ export const getAllPaymentHistory = async ({
     },
     _sum: {
       amountPaid: true,
+      installmentAmountPaid: true,
+      lateFeePaid: true,
+      onlineCharge: true,
     },
   });
 
@@ -144,8 +151,23 @@ export const getAllPaymentHistory = async ({
 
     // All-time totals, unaffected by filters or pagination
     summary: {
-      totalTransactions: summary._count._all,
-      totalCollected: summary._sum.amountPaid || 0,
+      totalTransactions: summary._count._all || 0,
+
+      // Total money received
+      totalCollected: Number((summary._sum.amountPaid || 0).toString()),
+
+      // Principal collected
+      totalPrincipalCollected: Number(
+        (summary._sum.installmentAmountPaid || 0).toString(),
+      ),
+
+      // Late fees collected
+      totalLateFeesCollected: Number(
+        (summary._sum.lateFeePaid || 0).toString(),
+      ),
+
+      // Online charges collected
+      totalOnlineCharges: Number((summary._sum.onlineCharge || 0).toString()),
     },
   };
 };

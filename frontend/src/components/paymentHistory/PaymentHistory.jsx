@@ -42,6 +42,9 @@ function PaymentHistory() {
   const [summary, setSummary] = useState({
     totalTransactions: 0,
     totalCollected: 0,
+    totalPrincipalCollected: 0,
+    totalLateFeesCollected: 0,
+    totalOnlineCharges: 0,
   });
 
   // ==============================
@@ -79,6 +82,9 @@ function PaymentHistory() {
         response.data.summary || {
           totalTransactions: 0,
           totalCollected: 0,
+          totalPrincipalCollected: 0,
+          totalLateFeesCollected: 0,
+          totalOnlineCharges: 0,
         },
       );
     } catch (error) {
@@ -143,8 +149,11 @@ function PaymentHistory() {
   // SUMMARY CALCULATIONS
   // ==============================
 
-  const totalTransactions = summary.totalTransactions;
+  const totalTransactions = Number(summary.totalTransactions || 0);
   const totalCollected = Number(summary.totalCollected || 0);
+  const totalPrincipalCollected = Number(summary.totalPrincipalCollected || 0);
+  const totalLateFeesCollected = Number(summary.totalLateFeesCollected || 0);
+  const totalOnlineCharges = Number(summary.totalOnlineCharges || 0);
 
   // ==============================
   // FORMAT CURRENCY
@@ -186,14 +195,12 @@ function PaymentHistory() {
 
   return (
     <div className="space-y-6">
-      {/* ==============================
-          SUMMARY CARDS
-      ============================== */}
+      {/* SUMMARY CARDS */}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Total Transactions */}
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
           <p className="text-sm text-slate-500">Total Transactions</p>
 
           <h2 className="text-2xl font-bold text-[#10182D] mt-2">
@@ -205,20 +212,56 @@ function PaymentHistory() {
 
         {/* Total Collected */}
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
           <p className="text-sm text-slate-500">Total Collected</p>
 
           <h2 className="text-2xl font-bold text-[#10182D] mt-2">
             {formatCurrency(totalCollected)}
           </h2>
 
-          <p className="text-xs text-slate-400 mt-2">Total payment amount</p>
+          <p className="text-xs text-slate-400 mt-2">Total money received</p>
+        </div>
+
+        {/* Principal Collected */}
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <p className="text-sm text-slate-500">Principal Collected</p>
+
+          <h2 className="text-2xl font-bold text-[#10182D] mt-2">
+            {formatCurrency(totalPrincipalCollected)}
+          </h2>
+
+          <p className="text-xs text-slate-400 mt-2">
+            Instalment principal received
+          </p>
+        </div>
+
+        {/* Late Fees */}
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <p className="text-sm text-slate-500">Late Fees Collected</p>
+
+          <h2 className="text-2xl font-bold text-[#10182D] mt-2">
+            {formatCurrency(totalLateFeesCollected)}
+          </h2>
+
+          <p className="text-xs text-slate-400 mt-2">Late fees received</p>
+        </div>
+
+        {/* Online Charges */}
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <p className="text-sm text-slate-500">Online Charges</p>
+
+          <h2 className="text-2xl font-bold text-[#10182D] mt-2">
+            {formatCurrency(totalOnlineCharges)}
+          </h2>
+
+          <p className="text-xs text-slate-400 mt-2">GPay charges received</p>
         </div>
       </div>
 
-      {/* ==============================
-          PAYMENT HISTORY SECTION
-      ============================== */}
+      {/* PAYMENT HISTORY SECTION */}
 
       <div className="bg-white border border-slate-200 rounded-2xl p-6">
         {/* HEADER */}
@@ -233,9 +276,7 @@ function PaymentHistory() {
           </div>
         </div>
 
-        {/* ==============================
-            COMPACT FILTER BAR
-        ============================== */}
+        {/* FILTER BAR */}
 
         <div className="flex flex-wrap items-center gap-2 mb-5">
           {/* SEARCH */}
@@ -321,9 +362,7 @@ function PaymentHistory() {
           </button>
         </div>
 
-        {/* ==============================
-            PAYMENT TABLE
-        ============================== */}
+        {/* PAYMENT TABLE */}
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -433,14 +472,10 @@ function PaymentHistory() {
           </table>
         </div>
 
-        {/* ==============================
-            PAGINATION
-        ============================== */}
+        {/* PAGINATION */}
 
         {!loading && !error && pagination.totalRecords > 0 && (
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-            {/* RECORD COUNT */}
-
             <p className="text-sm text-slate-500">
               Showing {startRecord} - {endRecord} of {pagination.totalRecords}{" "}
               transactions
@@ -462,7 +497,7 @@ function PaymentHistory() {
                 <option value={50}>50 / page</option>
               </select>
 
-              {/* PREVIOUS BUTTON */}
+              {/* PREVIOUS */}
 
               <button
                 onClick={() => setPage((prev) => prev - 1)}
@@ -478,7 +513,7 @@ function PaymentHistory() {
                 Page {pagination.currentPage} of {pagination.totalPages}
               </span>
 
-              {/* NEXT BUTTON */}
+              {/* NEXT */}
 
               <button
                 onClick={() => setPage((prev) => prev + 1)}

@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { X, Banknote, Smartphone, LoaderCircle } from "lucide-react";
+
+const LATE_FEE_PER_INSTALLMENT = 20000;
+const GPAY_CHARGE = 5000;
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -8,28 +11,94 @@ const formatCurrency = (amount) =>
     maximumFractionDigits: 2,
   }).format(Number(amount) || 0);
 
+const toPaise = (amount) => Math.round(Number(amount) * 100);
+
+const toAmount = (paise) => Number((paise / 100).toFixed(2));
+
+// Get today's date in local time without UTC conversion.
+const getTodayDate = () => {
+  const today = new Date();
+
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
 function CollectModal({ customer, onClose, onConfirm, loading = false }) {
-  const [amount, setAmount] = useState(String(customer.weeklyAmount || ""));
+  const pendingInstallments = customer.pendingInstallments || [];
+
+  const [installmentCount, setInstallmentCount] = useState(
+    pendingInstallments.length > 0 ? "1" : "",
+  );
 
   const [paymentMode, setPaymentMode] = useState("CASH");
 
-  const [paymentDate, setPaymentDate] = useState(
-    new Date().toLocaleDateString("en-CA"),
-  );
+  const [paymentDate, setPaymentDate] = useState(getTodayDate);
 
-  const numericAmount = Number(amount);
+  const todayDate = getTodayDate();
 
-  const isValidAmount =
-    amount.trim() !== "" &&
-    Number.isFinite(numericAmount) &&
-    numericAmount > 0 &&
-    numericAmount <= Number(customer.remainingBalance);
+  // Calculate payment breakdown for the selected instalments.
+  const paymentSummary = useMemo(() => {
+    const count = Number(installmentCount);
+
+    if (
+      !Number.isInteger(count) ||
+      count <= 0 ||
+      count > pendingInstallments.length
+    ) {
+      return null;
+    }
+
+    const selectedInstallments = pendingInstallments.slice(0, count);
+
+    let principalPaise = 0;
+    let lateFeePaise = 0;
+
+    for (const installment of selectedInstallments) {
+      principalPaise += toPaise(installment.amountDue);
+
+      const dueDate = new Date(installment.dueDate).toISOString().slice(0, 10);
+
+      const existingLateFeePaise = toPaise(installment.lateFee || 0);
+
+      // A late fee applies only when payment is after the due date.
+      const calculatedLateFeePaise =
+        paymentDate > dueDate ? LATE_FEE_PER_INSTALLMENT : 0;
+
+      // Never reduce an already assessed fee.
+      lateFeePaise += Math.max(existingLateFeePaise, calculatedLateFeePaise);
+    }
+
+    const onlineChargePaise = paymentMode === "GPAY" ? GPAY_CHARGE : 0;
+
+    const totalPaise = principalPaise + lateFeePaise + onlineChargePaise;
+
+    return {
+      selectedInstallments,
+      principalPaise,
+      lateFeePaise,
+      onlineChargePaise,
+      totalPaise,
+    };
+  }, [installmentCount, pendingInstallments, paymentDate, paymentMode]);
+
+  const isValidPayment =
+    paymentSummary !== null &&
+    paymentDate !== "" &&
+    paymentDate <= todayDate &&
+    paymentSummary.totalPaise > 0 &&
+    toAmount(paymentSummary.totalPaise) <=
+      Number(customer.remainingBalance) +
+        toAmount(paymentSummary.lateFeePaise) +
+        toAmount(paymentSummary.onlineChargePaise);
 
   const handleSubmit = () => {
-    if (!isValidAmount || !paymentDate || loading) return;
+    if (!isValidPayment || loading) return;
 
     onConfirm(customer, {
-      amountPaid: numericAmount,
+      amountPaid: toAmount(paymentSummary.totalPaise),
       paymentMode,
       paymentDate,
     });
@@ -52,7 +121,7 @@ function CollectModal({ customer, onClose, onConfirm, loading = false }) {
             </h3>
 
             <p className="text-xs text-slate-500 mt-1">
-              Enter the payment received from the customer
+              Select the instalments being paid
             </p>
           </div>
 
@@ -101,30 +170,35 @@ function CollectModal({ customer, onClose, onConfirm, loading = false }) {
             </div>
           </div>
 
-          {/* Amount Received */}
+          {/* Pending Instalments */}
           <div>
             <label className="block text-sm font-medium text-slate-600 mb-2">
-              Amount received (₹)
+              Number of instalments to collect
             </label>
 
-            <input
-              type="number"
-              min="0.01"
-              max={customer.remainingBalance}
-              step="0.01"
-              value={amount}
-              disabled={loading}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="Enter amount received"
-              className="w-full border border-slate-300 rounded-xl px-4 py-3 text-lg font-semibold outline-none focus:border-[#0D7C72] disabled:bg-slate-100"
-            />
+            <select
+              value={installmentCount}
+              disabled={loading || pendingInstallments.length === 0}
+              onChange={(event) => setInstallmentCount(event.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm outline-none focus:border-[#0D7C72] disabled:bg-slate-100"
+            >
+              {pendingInstallments.length === 0 ? (
+                <option value="">No pending instalments</option>
+              ) : (
+                pendingInstallments.map((installment, index) => (
+                  <option key={installment.id} value={String(index + 1)}>
+                    {index + 1} instalment
+                    {index === 0 ? "" : "s"} (up to #{installment.installmentNo}
+                    )
+                  </option>
+                ))
+              )}
+            </select>
 
-            {amount.trim() !== "" && !isValidAmount && (
-              <p className="text-xs text-red-500 mt-1">
-                Enter an amount greater than zero and not exceeding the
-                remaining balance.
-              </p>
-            )}
+            <p className="text-xs text-slate-400 mt-2">
+              Instalments are settled consecutively, starting with the oldest
+              pending instalment.
+            </p>
           </div>
 
           {/* Payment Mode */}
@@ -173,7 +247,7 @@ function CollectModal({ customer, onClose, onConfirm, loading = false }) {
             <input
               type="date"
               value={paymentDate}
-              max={new Date().toLocaleDateString("en-CA")}
+              max={todayDate}
               disabled={loading}
               onChange={(event) => setPaymentDate(event.target.value)}
               className="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm outline-none focus:border-[#0D7C72] disabled:bg-slate-100"
@@ -181,26 +255,55 @@ function CollectModal({ customer, onClose, onConfirm, loading = false }) {
           </div>
 
           {/* Payment Summary */}
-          <div className="border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Amount received</p>
+          {paymentSummary && (
+            <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-slate-700">
+                Payment breakdown
+              </h4>
 
-                <p className="text-xs text-slate-400 mt-1">
-                  {paymentMode === "CASH" ? "Cash payment" : "GPay payment"}
-                </p>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-500">Instalment amount</span>
+                <span className="font-medium text-slate-800">
+                  {formatCurrency(toAmount(paymentSummary.principalPaise))}
+                </span>
               </div>
 
-              <p className="text-2xl font-semibold text-[#0D7C72]">
-                {formatCurrency(isValidAmount ? numericAmount : 0)}
-              </p>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-500">Late fees</span>
+                <span className="font-medium text-slate-800">
+                  {formatCurrency(toAmount(paymentSummary.lateFeePaise))}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-500">GPay charge</span>
+                <span className="font-medium text-slate-800">
+                  {formatCurrency(toAmount(paymentSummary.onlineChargePaise))}
+                </span>
+              </div>
+
+              <div className="border-t border-slate-200 pt-3 flex justify-between items-center">
+                <span className="text-sm font-semibold text-slate-700">
+                  Total amount
+                </span>
+
+                <span className="text-xl font-bold text-[#0D7C72]">
+                  {formatCurrency(toAmount(paymentSummary.totalPaise))}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
+
+          {!paymentSummary && (
+            <p className="text-sm text-red-500">
+              No pending instalments are available for this loan.
+            </p>
+          )}
 
           {/* Submit */}
           <button
             type="button"
-            disabled={!isValidAmount || !paymentDate || loading}
+            disabled={!isValidPayment || loading}
             onClick={handleSubmit}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0D7C72] hover:bg-[#09665E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold"
           >

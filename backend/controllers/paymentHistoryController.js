@@ -1,21 +1,55 @@
 import { fetchAllPaymentHistory } from "../services/paymentHistoryService.js";
 
+// Validate YYYY-MM-DD and ensure it is a real calendar date
+const isValidDate = (date) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    parsedDate.getUTCFullYear() === year &&
+    parsedDate.getUTCMonth() === month - 1 &&
+    parsedDate.getUTCDate() === day
+  );
+};
+
 export const getAllPaymentHistory = async (req, res) => {
   try {
-    // Pagination
-    const page = Math.max(1, Number(req.query.page) || 1);
+    // 1. Validate pagination
+    const rawPage = req.query.page;
+    const rawLimit = req.query.limit;
 
-    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+    const page = rawPage === undefined ? 1 : Number(rawPage);
+    const limit = rawLimit === undefined ? 10 : Number(rawLimit);
 
-    // Search and filters
-    const search = String(req.query.search || "");
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination values.",
+      });
+    }
+
+    // Maximum page size is 50
+    const validatedLimit = Math.min(50, limit);
+
+    // 2. Read search and filters
+    const search = String(req.query.search || "").trim();
 
     const paymentMode = String(req.query.paymentMode || "ALL").toUpperCase();
 
     const fromDate = String(req.query.fromDate || "");
     const toDate = String(req.query.toDate || "");
 
-    // Validate payment mode
+    // 3. Validate payment mode
     if (!["ALL", "CASH", "GPAY"].includes(paymentMode)) {
       return res.status(400).json({
         success: false,
@@ -23,19 +57,18 @@ export const getAllPaymentHistory = async (req, res) => {
       });
     }
 
-    // Validate date format
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-
+    // 4. Validate dates
     if (
-      (fromDate && !dateRegex.test(fromDate)) ||
-      (toDate && !dateRegex.test(toDate))
+      (fromDate && !isValidDate(fromDate)) ||
+      (toDate && !isValidDate(toDate))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid date format. Use YYYY-MM-DD.",
+        message: "Invalid date. Use a valid YYYY-MM-DD date.",
       });
     }
 
+    // 5. Validate date range
     if (fromDate && toDate && fromDate > toDate) {
       return res.status(400).json({
         success: false,
@@ -43,15 +76,17 @@ export const getAllPaymentHistory = async (req, res) => {
       });
     }
 
+    // 6. Fetch payment history
     const result = await fetchAllPaymentHistory({
       page,
-      limit,
+      limit: validatedLimit,
       search,
       paymentMode,
       fromDate,
       toDate,
     });
 
+    // 7. Send response
     return res.status(200).json({
       success: true,
       message: "Payment history fetched successfully",

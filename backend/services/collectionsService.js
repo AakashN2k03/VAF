@@ -3,8 +3,17 @@ import {
   createCollectionPayment,
 } from "../repositories/collectionsRepository.js";
 
-// Get collections for a particular staff member and collection day
+// Convert monetary values into integer paise.
+const toPaise = (amount) => {
+  return Math.round(Number(amount) * 100);
+};
 
+// Convert integer paise into rupees.
+const toAmount = (paise) => {
+  return Number((paise / 100).toFixed(2));
+};
+
+// Get collection records and summary information.
 export const getCollections = async (staffId, day, page = 1, limit = 10) => {
   const validDays = ["MONDAY", "WEDNESDAY"];
 
@@ -14,15 +23,25 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
 
   const result = await getCollectionsByStaffAndDay(staffId, day, page, limit);
 
-  // Calculate current page collection records
-  const collections = result.loans.map((loan) => {
-    const totalPaid = loan.payments.reduce(
-      (total, payment) => total + Number(payment.amountPaid),
+  // Calculate principal already collected for a loan.
+  const getPrincipalPaid = (payments) => {
+    return payments.reduce(
+      (total, payment) => total + toPaise(payment.installmentAmountPaid),
       0,
     );
+  };
 
-    const remainingBalance =
-      Number(loan.weeklyAmount) * loan.durationWeeks - totalPaid;
+  // 1. Prepare collection records for the current page.
+  const collections = result.loans.map((loan) => {
+    const totalPaidPaise = getPrincipalPaid(loan.payments);
+
+    // Use exact principal instead of rounded weekly amount.
+    const totalPrincipalPaise = toPaise(loan.principalAmount);
+
+    const remainingBalancePaise = Math.max(
+      0,
+      totalPrincipalPaise - totalPaidPaise,
+    );
 
     return {
       loanId: loan.id,
@@ -32,30 +51,38 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
       durationWeeks: loan.durationWeeks,
       startDate: loan.startDate,
       endDate: loan.endDate,
-      totalPaid: Number(totalPaid.toFixed(2)),
-      remainingBalance: Number(remainingBalance.toFixed(2)),
+      totalPaid: toAmount(totalPaidPaise),
+      remainingBalance: toAmount(remainingBalancePaise),
+
+      // Include pending instalments for the payment modal.
+      pendingInstallments: loan.installments.map((installment) => ({
+        id: installment.id,
+        installmentNo: installment.installmentNo,
+        dueDate: installment.dueDate,
+        amountDue: Number(installment.amountDue),
+        lateFee: Number(installment.lateFee),
+      })),
     };
   });
 
-  // Calculate summary across ALL collection records
-  const totalCollected = result.summaryLoans.reduce((total, loan) => {
-    const loanPaid = loan.payments.reduce(
-      (sum, payment) => sum + Number(payment.amountPaid),
-      0,
-    );
-
-    return total + loanPaid;
+  // 2. Calculate total principal collected across all matching loans.
+  // Includes all records, not just the current page.
+  const totalCollectedPaise = result.summaryLoans.reduce((total, loan) => {
+    return total + getPrincipalPaid(loan.payments);
   }, 0);
 
-  const totalPending = result.summaryLoans.reduce((total, loan) => {
-    const loanPaid = loan.payments.reduce(
-      (sum, payment) => sum + Number(payment.amountPaid),
+  // 3. Calculate total outstanding principal.
+  const totalPendingPaise = result.summaryLoans.reduce((total, loan) => {
+    const totalPrincipalPaise = toPaise(loan.principalAmount);
+
+    const principalPaidPaise = getPrincipalPaid(loan.payments);
+
+    const remainingPaise = Math.max(
       0,
+      totalPrincipalPaise - principalPaidPaise,
     );
 
-    const remaining = Number(loan.weeklyAmount) * loan.durationWeeks - loanPaid;
-
-    return total + Math.max(0, remaining);
+    return total + remainingPaise;
   }, 0);
 
   return {
@@ -70,22 +97,21 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
 
     summary: {
       totalCustomers: result.totalRecords,
-      collectedAmount: Number(totalCollected.toFixed(2)),
-      pendingAmount: Number(totalPending.toFixed(2)),
+      collectedAmount: toAmount(totalCollectedPaise),
+      pendingAmount: toAmount(totalPendingPaise),
     },
   };
 };
 
-// Record a payment for a loan
+// Record a payment for a loan.
 export const recordCollectionPayment = async (loanId, paymentData, staffId) => {
-  // Validate loan ID
   const parsedLoanId = Number(loanId);
 
   if (!Number.isInteger(parsedLoanId) || parsedLoanId <= 0) {
     throw new Error("Invalid loan ID");
   }
 
-  // Validate payment amount
+  // 1. Validate payment amount.
   const amountPaid = Number(paymentData.amountPaid);
 
   if (
@@ -98,27 +124,66 @@ export const recordCollectionPayment = async (loanId, paymentData, staffId) => {
     throw new Error("Enter a valid payment amount");
   }
 
-  // Validate payment mode
+  // 2. Ensure payment has at most two decimal places.
+  const amountInPaise = Math.round(amountPaid * 100);
+
+  if (
+    !Number.isSafeInteger(amountInPaise) ||
+    Math.abs(amountPaid * 100 - amountInPaise) > 0.000001
+  ) {
+    throw new Error("Payment amount can have at most two decimal places");
+  }
+
+  // 3. Validate payment mode.
   const validModes = ["CASH", "GPAY"];
 
   if (!validModes.includes(paymentData.paymentMode)) {
     throw new Error("Invalid payment mode");
   }
 
-  // Validate payment date
+  // 4. Validate payment date format.
+  const paymentDate = paymentData.paymentDate;
+
   if (
-    !paymentData.paymentDate ||
-    Number.isNaN(Date.parse(paymentData.paymentDate))
+    typeof paymentDate !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)
+  ) {
+    throw new Error("Payment date must be in YYYY-MM-DD format");
+  }
+
+  // 5. Validate that the date actually exists.
+  const [year, month, day] = paymentDate.split("-").map(Number);
+
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
   ) {
     throw new Error("Enter a valid payment date");
   }
 
+  // 6. Get today's date using Indian Standard Time.
+  const todayIST = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  // 7. Prevent future-dated payments.
+  if (paymentDate > todayIST) {
+    throw new Error("Future payment dates are not allowed");
+  }
+
+  // 8. Record payment through repository.
   return await createCollectionPayment(
     parsedLoanId,
     {
-      amountPaid,
+      amountPaid: toAmount(amountInPaise),
       paymentMode: paymentData.paymentMode,
-      paymentDate: paymentData.paymentDate,
+      paymentDate,
     },
     staffId,
   );

@@ -1,6 +1,8 @@
 import { Search, X } from "lucide-react";
 
 function CollectionFilters({ query, setQuery, filter, setFilter }) {
+  const filters = ["All", "Prepaid", "Paid", "Unpaid"];
+
   return (
     <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
       {/* Search */}
@@ -10,7 +12,7 @@ function CollectionFilters({ query, setQuery, filter, setFilter }) {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search name, phone or card"
+          placeholder="Search name, phone, card or loan"
           className="w-full outline-none text-sm bg-transparent pr-7"
         />
 
@@ -27,17 +29,17 @@ function CollectionFilters({ query, setQuery, filter, setFilter }) {
         )}
       </div>
 
-      {/* Filters */}
+      {/* Status filters */}
       <div className="flex gap-2 flex-wrap">
-        {["All", "Paid", "Unpaid"].map((option) => (
+        {filters.map((option) => (
           <button
             key={option}
             type="button"
             onClick={() => setFilter(option)}
-            className={`px-4 py-2.5 rounded-full text-sm ${
+            className={`px-4 py-2.5 rounded-full text-sm transition ${
               filter === option
                 ? "bg-slate-900 text-white"
-                : "bg-white border border-slate-200 text-slate-600"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >
             {option}

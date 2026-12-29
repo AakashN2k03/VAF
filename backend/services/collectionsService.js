@@ -14,14 +14,28 @@ const toAmount = (paise) => {
 };
 
 // Get collection records and summary information.
-export const getCollections = async (staffId, day, page = 1, limit = 10) => {
+export const getCollections = async (
+  staffId,
+  day,
+  page = 1,
+  limit = 10,
+  search = "",
+  status = "ALL",
+) => {
   const validDays = ["MONDAY", "WEDNESDAY"];
 
   if (!validDays.includes(day)) {
     throw new Error("Invalid collection day");
   }
 
-  const result = await getCollectionsByStaffAndDay(staffId, day, page, limit);
+  const result = await getCollectionsByStaffAndDay(
+    staffId,
+    day,
+    page,
+    limit,
+    search,
+    status,
+  );
 
   // Calculate principal already collected for a loan.
   const getPrincipalPaid = (payments) => {
@@ -35,7 +49,6 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
   const collections = result.loans.map((loan) => {
     const totalPaidPaise = getPrincipalPaid(loan.payments);
 
-    // Use exact principal instead of rounded weekly amount.
     const totalPrincipalPaise = toPaise(loan.principalAmount);
 
     const remainingBalancePaise = Math.max(
@@ -54,14 +67,21 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
       totalPaid: toAmount(totalPaidPaise),
       remainingBalance: toAmount(remainingBalancePaise),
 
-      // Include pending instalments for the payment modal.
-      pendingInstallments: loan.installments.map((installment) => ({
-        id: installment.id,
-        installmentNo: installment.installmentNo,
-        dueDate: installment.dueDate,
-        amountDue: Number(installment.amountDue),
-        lateFee: Number(installment.lateFee),
-      })),
+      // All instalment statuses for frontend filtering.
+      installmentStatuses: loan.installments.map(
+        (installment) => installment.status,
+      ),
+
+      // Only pending instalments for the payment modal.
+      pendingInstallments: loan.installments
+        .filter((installment) => installment.status === "PENDING")
+        .map((installment) => ({
+          id: installment.id,
+          installmentNo: installment.installmentNo,
+          dueDate: installment.dueDate,
+          amountDue: Number(installment.amountDue),
+          lateFee: Number(installment.lateFee),
+        })),
     };
   });
 
@@ -96,7 +116,7 @@ export const getCollections = async (staffId, day, page = 1, limit = 10) => {
     },
 
     summary: {
-      totalCustomers: result.totalRecords,
+      totalCustomers: result.allTotalRecords,
       collectedAmount: toAmount(totalCollectedPaise),
       pendingAmount: toAmount(totalPendingPaise),
     },

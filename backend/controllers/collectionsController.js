@@ -7,13 +7,13 @@ import {
 
 export const getCollectionsController = async (req, res) => {
   try {
-    const { day } = req.query;
+    const { day, search = "", status = "ALL" } = req.query;
 
     const page = req.query.page === undefined ? 1 : Number(req.query.page);
 
     const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
 
-    // Validate pagination
+    // Validate pagination.
     if (
       !Number.isInteger(page) ||
       !Number.isInteger(limit) ||
@@ -27,7 +27,34 @@ export const getCollectionsController = async (req, res) => {
       });
     }
 
-    const result = await getCollections(req.staffId, day, page, limit);
+    // Validate search.
+    if (typeof search !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid search parameter",
+      });
+    }
+
+    // Validate status.
+    const validStatuses = ["ALL", "PREPAID", "PAID", "UNPAID"];
+
+    const normalizedStatus = String(status).toUpperCase();
+
+    if (!validStatuses.includes(normalizedStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid collection status filter",
+      });
+    }
+
+    const result = await getCollections(
+      req.staffId,
+      day,
+      page,
+      limit,
+      search.trim(),
+      normalizedStatus,
+    );
 
     return res.status(200).json({
       success: true,

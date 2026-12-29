@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import api from "../../services/api";
 
@@ -13,6 +13,7 @@ function Collections() {
 
   const [day, setDay] = useState("Monday");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filter, setFilter] = useState("All");
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -39,7 +40,17 @@ function Collections() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Fetch collections.
+  // Debounce search input by 300ms.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setCurrentPage(1);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Fetch collections from the backend.
   const fetchCollections = async () => {
     try {
       setLoading(true);
@@ -50,6 +61,8 @@ function Collections() {
           day: day.toUpperCase(),
           page: currentPage,
           limit: pageSize,
+          search: debouncedQuery,
+          status: filter.toUpperCase(),
         },
       });
 
@@ -67,28 +80,10 @@ function Collections() {
     }
   };
 
-  // Fetch whenever day, page or page size changes.
+  // Fetch whenever search, filter, day or pagination changes.
   useEffect(() => {
     fetchCollections();
-  }, [day, currentPage, pageSize]);
-
-  // Search and filter.
-  const filteredCustomers = useMemo(() => {
-    return customers.filter((loan) => {
-      const matchesQuery = `
-        ${loan.customer.name}
-        ${loan.customer.phone}
-        ${loan.customer.serialNo}
-        ${loan.loanNo}
-      `
-        .toLowerCase()
-        .includes(query.trim().toLowerCase());
-
-      const matchesStatus = filter === "All";
-
-      return matchesQuery && matchesStatus;
-    });
-  }, [customers, query, filter]);
+  }, [day, currentPage, pageSize, debouncedQuery, filter]);
 
   // Record payment.
   const confirmPayment = async (loan, details) => {
@@ -146,7 +141,10 @@ function Collections() {
         query={query}
         setQuery={setQuery}
         filter={filter}
-        setFilter={setFilter}
+        setFilter={(newFilter) => {
+          setFilter(newFilter);
+          setCurrentPage(1);
+        }}
       />
 
       {loading && (
@@ -163,13 +161,15 @@ function Collections() {
 
       {!loading && !error && customers.length === 0 && (
         <div className="text-center py-10 text-slate-500">
-          No active loan records found for {day}.
+          {debouncedQuery || filter !== "All"
+            ? "No matching collection records found."
+            : `No active loan records found for ${day}.`}
         </div>
       )}
 
       {!loading && !error && customers.length > 0 && (
         <CollectionRecords
-          customers={filteredCustomers}
+          customers={customers}
           onCollect={setSelectedCustomer}
           pagination={pagination}
           currentPage={currentPage}
@@ -194,8 +194,6 @@ function Collections() {
             weeklyAmount: selectedCustomer.weeklyAmount,
             totalPaid: selectedCustomer.totalPaid,
             remainingBalance: selectedCustomer.remainingBalance,
-
-            // Pass pending instalments to the modal.
             pendingInstallments: selectedCustomer.pendingInstallments || [],
           }}
           onClose={() => {

@@ -31,10 +31,13 @@ export const getCollectionsByStaffAndDay = async (
   day,
   page = 1,
   limit = 10,
+  search = "",
+  status = "ALL",
 ) => {
   const skip = (page - 1) * limit;
 
-  const where = {
+  // Base conditions: all active loans for this staff member and day.
+  const baseWhere = {
     status: "ACTIVE",
     createdById: staffId,
     customer: {
@@ -43,88 +46,168 @@ export const getCollectionsByStaffAndDay = async (
     },
   };
 
-  const [loans, totalRecords, summaryLoans] = await prisma.$transaction([
-    // 1. Fetch current page records.
-    prisma.loan.findMany({
-      where,
-      skip,
-      take: limit,
-      select: {
-        id: true,
-        loanNo: true,
-        principalAmount: true,
-        weeklyAmount: true,
-        durationWeeks: true,
-        startDate: true,
-        endDate: true,
+  // Apply search and status filters separately.
+  const filteredWhere = {
+    ...baseWhere,
+  };
 
-        customer: {
-          select: {
-            id: true,
-            serialNo: true,
-            name: true,
-            phone: true,
+  // Search by customer name, phone, serial number, or loan number.
+  if (search) {
+    filteredWhere.AND = [
+      {
+        OR: [
+          {
+            customer: {
+              name: {
+                contains: search,
+              },
+            },
           },
-        },
+          {
+            customer: {
+              phone: {
+                contains: search,
+              },
+            },
+          },
+          {
+            customer: {
+              serialNo: {
+                contains: search,
+              },
+            },
+          },
+          {
+            loanNo: {
+              contains: search,
+            },
+          },
+        ],
+      },
+    ];
+  }
 
-        // Fetch pending instalments for payment calculation.
-        installments: {
-          where: {
-            status: "PENDING",
-          },
-          select: {
-            id: true,
-            installmentNo: true,
-            dueDate: true,
-            amountDue: true,
-            lateFee: true,
-          },
-          orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
-        },
+  // Apply overlapping instalment status filters.
 
-        payments: {
-          select: {
-            amountPaid: true,
-            installmentAmountPaid: true,
-            lateFeePaid: true,
-            onlineCharge: true,
-            paymentDate: true,
-          },
-          orderBy: {
-            paymentDate: "asc",
-          },
+  // Get today's date in Indian Standard Time.
+  const todayInIndia = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  // Convert today's date into a UTC date-only value.
+  // This matches the date-only storage convention used for instalment dates.
+  const today = new Date(`${todayInIndia}T00:00:00.000Z`);
+
+  // Apply instalment status filters.
+  if (status === "PAID" || status === "PREPAID") {
+    filteredWhere.installments = {
+      some: {
+        status,
+      },
+    };
+  } else if (status === "UNPAID") {
+    filteredWhere.installments = {
+      some: {
+        status: "PENDING",
+        dueDate: {
+          lte: today,
         },
       },
-      orderBy: [{ startDate: "asc" }, { id: "asc" }],
-    }),
+    };
+  }
 
-    // 2. Count all matching records.
-    prisma.loan.count({ where }),
+  const [loans, totalRecords, summaryLoans, allTotalRecords] =
+    await prisma.$transaction([
+      // 1. Fetch filtered and paginated collection records.
+      prisma.loan.findMany({
+        where: filteredWhere,
+        skip,
+        take: limit,
+        select: {
+          id: true,
+          loanNo: true,
+          principalAmount: true,
+          weeklyAmount: true,
+          durationWeeks: true,
+          startDate: true,
+          endDate: true,
 
-    // 3. Fetch payment information for summary calculations.
-    prisma.loan.findMany({
-      where,
-      select: {
-        principalAmount: true,
-        weeklyAmount: true,
-        durationWeeks: true,
+          customer: {
+            select: {
+              id: true,
+              serialNo: true,
+              name: true,
+              phone: true,
+            },
+          },
 
-        payments: {
-          select: {
-            amountPaid: true,
-            installmentAmountPaid: true,
-            lateFeePaid: true,
-            onlineCharge: true,
+          // Fetch all instalment statuses for display and payment calculations.
+          installments: {
+            select: {
+              id: true,
+              installmentNo: true,
+              dueDate: true,
+              amountDue: true,
+              lateFee: true,
+              status: true,
+            },
+            orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
+          },
+
+          payments: {
+            select: {
+              amountPaid: true,
+              installmentAmountPaid: true,
+              lateFeePaid: true,
+              onlineCharge: true,
+              paymentDate: true,
+            },
+            orderBy: {
+              paymentDate: "asc",
+            },
           },
         },
-      },
-    }),
-  ]);
+        orderBy: [{ startDate: "asc" }, { id: "asc" }],
+      }),
+
+      // 2. Count filtered records for pagination.
+      prisma.loan.count({
+        where: filteredWhere,
+      }),
+
+      // 3. Fetch all day records for unfiltered summary calculations.
+      prisma.loan.findMany({
+        where: baseWhere,
+        select: {
+          principalAmount: true,
+          weeklyAmount: true,
+          durationWeeks: true,
+
+          payments: {
+            select: {
+              amountPaid: true,
+              installmentAmountPaid: true,
+              lateFeePaid: true,
+              onlineCharge: true,
+            },
+          },
+        },
+      }),
+
+      // 4. Count all records for the selected collection day.
+      prisma.loan.count({
+        where: baseWhere,
+      }),
+    ]);
 
   return {
     loans,
     totalRecords,
     summaryLoans,
+    allTotalRecords,
     currentPage: page,
     pageSize: limit,
     totalPages: Math.ceil(totalRecords / limit),
@@ -253,7 +336,6 @@ export const createCollectionPayment = async (loanId, paymentData, staffId) => {
 
     // 8. Convert paise into monetary values.
     const installmentAmountPaid = toAmount(installmentAmountPaidPaise);
-
     const lateFeePaid = toAmount(lateFeePaidPaise);
     const onlineCharge = toAmount(onlineChargePaise);
 
@@ -268,10 +350,8 @@ export const createCollectionPayment = async (loanId, paymentData, staffId) => {
         installmentAmountPaid,
         lateFeePaid,
         onlineCharge,
-
         paymentMode: paymentData.paymentMode,
         paymentDate: new Date(`${paymentData.paymentDate}T00:00:00.000Z`),
-
         loanId: loan.id,
         collectedById: staffId,
       },

@@ -32,8 +32,34 @@ const loanSelect = {
       guarantees: guarantorSelect,
     },
   },
+  // Actual saved instalments and their allocations drive all weekly calculations.
+  installments: {
+    select: {
+      id: true,
+      installmentNo: true,
+      dueDate: true,
+      amountDue: true,
+      lateFee: true,
+      status: true,
+      allocations: {
+        select: {
+          installmentAmountApplied: true,
+          lateFeeApplied: true,
+          payment: {
+            select: {
+              paymentDate: true,
+              id: true,
+            },
+          },
+        },
+        orderBy: [{ payment: { id: "asc" } }, { id: "asc" }],
+      },
+    },
+    orderBy: { installmentNo: "asc" },
+  },
   payments: {
     select: {
+      id: true,
       amountPaid: true,
       installmentAmountPaid: true,
       lateFeePaid: true,
@@ -41,15 +67,20 @@ const loanSelect = {
       paymentDate: true,
       paymentMode: true,
       collectedBy: { select: { name: true } },
+      allocations: {
+        select: {
+          installmentAmountApplied: true,
+          lateFeeApplied: true,
+          installment: { select: { installmentNo: true } },
+        },
+      },
     },
-    // Order in which payments were recorded, which is the order weeks are settled in.
-    // This needs an auto-increment id. If Payment.id is a uuid or cuid, use:
-    // orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    // Payment ID is auto-incremented and preserves the order payments were recorded.
     orderBy: [{ id: "asc" }],
   },
 };
 
-// Loans with their customer, guarantor and payments
+// Loans with their customer, guarantor, saved instalments, allocations and payments.
 export const getLoansForReports = async (where = {}) => {
   return await prisma.loan.findMany({
     where,
@@ -58,7 +89,7 @@ export const getLoansForReports = async (where = {}) => {
   });
 };
 
-// Customers who are not deleted, with their first loan (if they have one)
+// Customers who are not deleted, with their first loan (if they have one).
 export const getCustomersForReports = async () => {
   return await prisma.customer.findMany({
     where: { isDeleted: false },
@@ -86,7 +117,7 @@ export const getCustomersForReports = async () => {
   });
 };
 
-// Names for the customer dropdown
+// Names for the customer dropdown.
 export const getCustomerOptions = async () => {
   return await prisma.customer.findMany({
     where: { isDeleted: false },

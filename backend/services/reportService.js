@@ -101,81 +101,73 @@ const oldPaymentNotes = (payments) =>
 // and always clear the oldest unpaid week first.
 // Amounts are added up in paise so that decimals never drift.
 const prepareLoan = (loan) => {
-  const weekly = toPaise(loan.weeklyAmount);
-  // weekly x weeks can differ from the principal by a few paise because of rounding
-  const repayable = Math.min(
-    weekly * loan.durationWeeks,
-    toPaise(loan.principalAmount),
-  );
-  const startDate = toISTDate(loan.startDate);
+  // Use the instalments and allocations saved in the database as the source of truth.
+  const weeks = loan.installments.map((installment) => {
+    const due = toPaise(installment.amountDue);
+    const parts = installment.allocations.map((allocation) => ({
+      date: toISTDate(allocation.payment.paymentDate),
+      paise: toPaise(allocation.installmentAmountApplied),
+    }));
+    const paid = parts.reduce((total, part) => total + part.paise, 0);
 
-  const weeks = Array.from({ length: loan.durationWeeks }, (_, i) => {
-    const due = i + 1 < loan.durationWeeks ? weekly : repayable - weekly * i;
     return {
-      weekNo: i + 1,
-      dueDate: addDays(startDate, i * 7),
-      due, // amount to pay this week
-      left: due, // amount still not paid
-      parts: [], // what was paid towards this week, and on which date
+      weekNo: installment.installmentNo,
+      dueDate: toISTDate(installment.dueDate),
+      due,
+      left: Math.max(due - paid, 0),
+      parts,
     };
-  });
+  }).sort((a, b) => a.weekNo - b.weekNo);
 
-  let balance = repayable;
-  let current = 0; // first week that is not fully paid
+  const repayablePaise = weeks.reduce((total, week) => total + week.due, 0);
+  let balancePaise = repayablePaise;
+  let current = 0;
 
   const payments = loan.payments.map((payment) => {
+    const allocations = payment.allocations || [];
+    const principalPaise = allocations.reduce(
+      (total, allocation) => total + toPaise(allocation.installmentAmountApplied),
+      0,
+    );
+    const penalty = allocations.reduce(
+      (total, allocation) => total + Number(allocation.lateFeeApplied || 0),
+      0,
+    );
+    const allocatedWeeks = allocations
+      .map((allocation) => allocation.installment.installmentNo)
+      .sort((a, b) => a - b);
+    const uniqueWeeks = [...new Set(allocatedWeeks)];
+    const firstWeek = uniqueWeeks[0] ?? null;
+    const lastWeek = uniqueWeeks.at(-1) ?? null;
     const date = toISTDate(payment.paymentDate);
-    // older payments may not have the breakdown saved (value is 0)
-    const hasBreakdown = Number(payment.installmentAmountPaid) > 0;
-    const installmentPaid = hasBreakdown
-      ? payment.installmentAmountPaid
-      : payment.amountPaid;
-    const rate = rateOn(date);
-    let money = toPaise(installmentPaid);
-    let firstWeek = null;
-    let lastWeek = null;
-    let lateWeeks = 0;
 
-    balance -= money;
-
-    while (money > 0 && current < weeks.length) {
-      const week = weeks[current];
-      const used = Math.min(money, week.left);
-      firstWeek ??= week.weekNo;
-      lastWeek = week.weekNo;
-      week.left -= used;
-      money -= used;
-      week.parts.push({ date, paise: used });
-
-      if (week.left > 0) break;
-      if (date > week.dueDate) lateWeeks += 1;
-      current += 1;
-    }
+    balancePaise = Math.max(balancePaise - principalPaise, 0);
 
     return {
       date,
-      week: firstWeek === lastWeek ? `${firstWeek ?? "-"}` : `${firstWeek}-${lastWeek}`,
+      week: firstWeek === null
+        ? "-"
+        : firstWeek === lastWeek ? `${firstWeek}` : `${firstWeek}-${lastWeek}`,
       mode: payment.paymentMode === "GPAY" ? "GPay" : "Cash",
-      amount: Number(installmentPaid),
-      lateWeeks,
-      estimated: !hasBreakdown,
-      penalty: hasBreakdown
-        ? Number(payment.lateFeePaid)
-        : lateWeeks * rate.penalty,
-      gpayCharge: hasBreakdown
-        ? Number(payment.onlineCharge)
-        : payment.paymentMode === "GPAY" ? rate.gpayCharge : 0,
-      balanceAfter: Math.max(balance, 0) / 100,
+      amount: principalPaise / 100,
+      lateWeeks: allocations.filter((allocation) => Number(allocation.lateFeeApplied || 0) > 0).length,
+      estimated: false,
+      penalty,
+      gpayCharge: Number(payment.onlineCharge || 0),
+      balanceAfter: balancePaise / 100,
       collectedBy: payment.collectedBy.name,
     };
   });
 
-  const unsettled = Math.max(balance, 0) / 100;
+  // Count only consecutive fully-settled instalments from the beginning of the schedule.
+  while (current < weeks.length && weeks[current].left === 0) current += 1;
+
+  const unsettledPaise = weeks.reduce((total, week) => total + week.left, 0);
+  const startDate = toISTDate(loan.startDate);
 
   return {
     loanNo: loan.loanNo,
     status: loan.status,
-    // cancelled loans and deleted customers are left out of every list except money received
     isListed: loan.status !== "CANCELLED" && !loan.customer.isDeleted,
     card: loan.customer.serialNo,
     name: loan.customer.name,
@@ -191,12 +183,11 @@ const prepareLoan = (loan) => {
     cashGiven: Number(loan.disbursedAmount),
     weekly: Number(loan.weeklyAmount),
     durationWeeks: loan.durationWeeks,
-    repayable: repayable / 100,
+    repayable: repayablePaise / 100,
     weeksPaid: current,
-    paid: sum(payments, "amount"),
-    // only an active loan is still owed money, a closed loan's remainder is written off
-    balance: loan.status === "ACTIVE" ? unsettled : 0,
-    writtenOff: loan.status === "COMPLETED" ? unsettled : 0,
+    paid: payments.reduce((total, payment) => total + payment.amount, 0),
+    balance: loan.status === "ACTIVE" ? unsettledPaise / 100 : 0,
+    writtenOff: loan.status === "COMPLETED" ? unsettledPaise / 100 : 0,
     payments,
     unpaidWeeks: weeks
       .filter((week) => week.left > 0)

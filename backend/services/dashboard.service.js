@@ -15,7 +15,7 @@ export const fetchDashboardKpis = async () => {
   return {
     totalCollectedToday: kpis.totalCollectedToday,
     totalDisbursedToday: kpis.totalDisbursedToday,
-    pendingCollections: kpis.pendingCollections,
+    yetToCollect: kpis.yetToCollect,
     activeLoans: kpis.activeLoans,
   };
 };

@@ -24,13 +24,20 @@ const getTodayISTRange = () => {
   };
 };
 
+// Get Dashboard KPI data
 export const getDashboardKpis = async () => {
   const todayRange = getTodayISTRange();
 
   // 1. Total amount collected today
+  // Includes principal, late fees, and online payment charges.
   const collectedToday = await prisma.loanPayment.aggregate({
     where: {
       paymentDate: todayRange,
+      loan: {
+        customer: {
+          isDeleted: false,
+        },
+      },
     },
     _sum: {
       amountPaid: true,
@@ -41,53 +48,80 @@ export const getDashboardKpis = async () => {
   const disbursedToday = await prisma.loan.aggregate({
     where: {
       createdAt: todayRange,
+      customer: {
+        isDeleted: false,
+      },
     },
     _sum: {
       disbursedAmount: true,
     },
   });
 
-  // 3. Active loans with their payment history
-  const activeLoans = await prisma.loan.findMany({
+  // 3. Calculate total amount yet to collect.
+  // Includes pending instalments due today or earlier.
+  // Includes both Monday and Wednesday customers.
+  // Applies a flat ₹200 late fee per overdue instalment.
+
+  const todayInIndia = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const today = new Date(`${todayInIndia}T00:00:00.000Z`);
+
+  const pendingInstallments = await prisma.loanInstallment.findMany({
     where: {
-      status: "ACTIVE",
-    },
-    select: {
-      principalAmount: true,
-      payments: {
-        select: {
-          amountPaid: true,
+      status: "PENDING",
+      dueDate: {
+        lte: today,
+      },
+      loan: {
+        status: "ACTIVE",
+        customer: {
+          isDeleted: false,
         },
       },
     },
+    select: {
+      amountDue: true,
+      lateFee: true,
+    },
   });
 
-  // Calculate total outstanding amount
-  const pendingCollections = activeLoans.reduce((total, loan) => {
-    const totalPaid = loan.payments.reduce(
-      (sum, payment) => sum.plus(payment.amountPaid),
-      new Prisma.Decimal(0),
-    );
+  const yetToCollect = pendingInstallments.reduce((total, installment) => {
+    // Flat ₹200 fee for every unpaid instalment
+    // whose due date has passed or is today.
+    const calculatedLateFee = new Prisma.Decimal(200);
 
-    const outstanding = loan.principalAmount.minus(totalPaid);
+    // Preserve a higher late fee if one is already stored.
+    const applicableLateFee = installment.lateFee.greaterThan(calculatedLateFee)
+      ? installment.lateFee
+      : calculatedLateFee;
 
-    // Do not count negative outstanding balances
-    return outstanding.greaterThan(0) ? total.plus(outstanding) : total;
+    return total.plus(installment.amountDue).plus(applicableLateFee);
   }, new Prisma.Decimal(0));
 
   // 4. Total active loans
   const activeLoanCount = await prisma.loan.count({
     where: {
       status: "ACTIVE",
+      customer: {
+        isDeleted: false,
+      },
     },
   });
 
   return {
     totalCollectedToday:
       collectedToday._sum.amountPaid || new Prisma.Decimal(0),
+
     totalDisbursedToday:
       disbursedToday._sum.disbursedAmount || new Prisma.Decimal(0),
-    pendingCollections,
+
+    yetToCollect,
+
     activeLoans: activeLoanCount,
   };
 };
@@ -95,6 +129,14 @@ export const getDashboardKpis = async () => {
 // Get the latest 10 payment transactions
 export const getRecentPayments = async () => {
   const payments = await prisma.loanPayment.findMany({
+    where: {
+      loan: {
+        customer: {
+          isDeleted: false,
+        },
+      },
+    },
+
     take: 10,
 
     orderBy: {
@@ -130,6 +172,9 @@ export const getPendingCustomerLoans = async () => {
   const loans = await prisma.loan.findMany({
     where: {
       status: "ACTIVE",
+      customer: {
+        isDeleted: false,
+      },
     },
 
     select: {
@@ -177,6 +222,7 @@ export const getCollectionOverviewData = async () => {
         isDeleted: false,
       },
     },
+
     select: {
       id: true,
       loanNo: true,

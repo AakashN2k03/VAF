@@ -4,17 +4,15 @@ import { formatCurrency } from "./dashboardData";
 import api from "../../services/api";
 
 function SummaryCards() {
-  // Store dashboard KPI values
   const [stats, setStats] = useState({
     totalCollectedToday: 0,
     totalDisbursedToday: 0,
-    pendingCollections: 0,
+    yetToCollect: 0,
     activeLoans: 0,
   });
 
   const [loading, setLoading] = useState(true);
 
-  // Fetch KPI data when the component loads
   useEffect(() => {
     const fetchDashboardKpis = async () => {
       try {
@@ -33,7 +31,6 @@ function SummaryCards() {
     fetchDashboardKpis();
   }, []);
 
-  // Dashboard KPI card configuration
   const cards = [
     {
       title: "Total Collected Today",
@@ -48,9 +45,9 @@ function SummaryCards() {
       icon: CreditCard,
     },
     {
-      title: "Pending Collections",
-      value: formatCurrency(Number(stats.pendingCollections)),
-      description: "Total outstanding amount",
+      title: "Yet to Collect",
+      value: formatCurrency(Number(stats.yetToCollect)),
+      description: "Overdue and today's unpaid instalments",
       icon: Wallet,
     },
     {
@@ -73,7 +70,6 @@ function SummaryCards() {
           >
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">{card.title}</p>
-
               <Icon size={20} className="text-[#0D7C72]" />
             </div>
 

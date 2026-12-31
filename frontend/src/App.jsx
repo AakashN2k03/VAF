@@ -1,5 +1,5 @@
 import { useState } from "react";
-
+import api from "./services/api.js";
 import Login from "./pages/auth/Login";
 import Dashboard from "./components/dashboard/Dashboard";
 
@@ -16,10 +16,16 @@ function App() {
     setIsLoggedIn(true);
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("isLoggedIn");
-    localStorage.removeItem("activeMenu");
-    setIsLoggedIn(false);
+  const handleLogout = async () => {
+    try {
+      await api.post("/api/auth/logout");
+    } catch (error) {
+      console.error("Logout failed:", error);
+    } finally {
+      sessionStorage.removeItem("isLoggedIn");
+      localStorage.removeItem("activeMenu");
+      setIsLoggedIn(false);
+    }
   };
 
   if (!isLoggedIn) {

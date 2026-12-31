@@ -9,13 +9,14 @@ import {
   Menu,
   X,
   LogOut,
+  Database,
 } from "lucide-react";
 
 import Customers from "../customers/Customers.jsx";
 import Collections from "../collections/Collections.jsx";
 import Loans from "../loans/Loans.jsx";
 import PaymentHistory from "../paymentHistory/PaymentHistory.jsx";
-
+import BackupRecovery from "../backup/BackupRecovery.jsx";
 import DashboardOverview from "./DashboardOverview.jsx";
 
 const menuItems = [
@@ -24,6 +25,7 @@ const menuItems = [
   { name: "Loans", icon: Wallet },
   { name: "Collections", icon: DollarSign },
   { name: "Payment History", icon: ReceiptText },
+  { name: "Backup & Recovery", icon: Database },
 ];
 
 function Dashboard({ onLogout }) {
@@ -77,6 +79,9 @@ function Dashboard({ onLogout }) {
 
       case "Payment History":
         return <PaymentHistory />;
+
+      case "Backup & Recovery":
+        return <BackupRecovery />;
 
       default:
         return (

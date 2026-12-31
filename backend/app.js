@@ -8,6 +8,7 @@ import collectionsRoutes from "./routes/collectionsRoutes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import paymentHistoryRoutes from "./routes/paymentHistoryRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
+import backupRoutes from "./routes/backupRoutes.js";
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/payment-history", paymentHistoryRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/backups", backupRoutes);
 
 app.get("/", (req, res) => {
   res.send("Finance API is running");

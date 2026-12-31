@@ -8,11 +8,18 @@ function App() {
     () => sessionStorage.getItem("isLoggedIn") === "true",
   );
 
-  const handleLoginSuccess = () => {
-    // Always start from Dashboard after a fresh login
+  const [loggedInUser, setLoggedInUser] = useState(() => {
+    const savedUser = sessionStorage.getItem("loggedInUser");
+    return savedUser ? JSON.parse(savedUser) : null;
+  });
+
+  const handleLoginSuccess = (user) => {
     localStorage.removeItem("activeMenu");
 
     sessionStorage.setItem("isLoggedIn", "true");
+    sessionStorage.setItem("loggedInUser", JSON.stringify(user));
+
+    setLoggedInUser(user);
     setIsLoggedIn(true);
   };
 
@@ -23,7 +30,10 @@ function App() {
       console.error("Logout failed:", error);
     } finally {
       sessionStorage.removeItem("isLoggedIn");
+      sessionStorage.removeItem("loggedInUser");
       localStorage.removeItem("activeMenu");
+
+      setLoggedInUser(null);
       setIsLoggedIn(false);
     }
   };
@@ -32,7 +42,7 @@ function App() {
     return <Login onLoginSuccess={handleLoginSuccess} />;
   }
 
-  return <Dashboard onLogout={handleLogout} />;
+  return <Dashboard onLogout={handleLogout} loggedInUser={loggedInUser} />;
 }
 
 export default App;

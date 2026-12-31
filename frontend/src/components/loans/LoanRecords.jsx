@@ -1,4 +1,5 @@
 import { Search, X } from "lucide-react";
+import LoanPageHeader from "./LoanPageHeader";
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat("en-IN", {
@@ -29,6 +30,7 @@ function LoanRecords({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  onCreateLoan,
 }) {
   const tabs = [
     { label: "All Loans", value: "ALL" },
@@ -57,32 +59,40 @@ function LoanRecords({
             </p>
           </div>
 
-          {/* Search */}
-          <div className="relative w-full lg:w-80">
-            <Search
-              size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
+          {/* Search and New Loan Button */}
+          <div className="flex items-center gap-3 w-full lg:w-auto">
+            {/* Search */}
+            <div className="relative flex-1 lg:w-80 lg:flex-none">
+              <Search
+                size={18}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search customer or loan..."
-              className="w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-            />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Search customer or loan..."
+                className="w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+              />
 
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => onSearchChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition"
-                title="Clear search"
-                aria-label="Clear search"
-              >
-                <X size={16} />
-              </button>
-            )}
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition"
+                  title="Clear search"
+                  aria-label="Clear search"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            {/* New Loan Button */}
+            <div className="shrink-0">
+              <LoanPageHeader onCreateLoan={onCreateLoan} />
+            </div>
           </div>
         </div>
 

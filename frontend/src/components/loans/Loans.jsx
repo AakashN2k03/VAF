@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
 import NewLoanModal from "./NewLoanModal";
-import LoanPageHeader from "./LoanPageHeader";
 import LoanSummaryCards from "./LoanSummaryCards";
 import LoanRecords from "./LoanRecords";
 
@@ -150,9 +149,6 @@ function Loans() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <LoanPageHeader onCreateLoan={() => setShowNewLoanModal(true)} />
-
       {/* Overall Summary Cards */}
       <LoanSummaryCards summary={summary} />
 
@@ -185,6 +181,7 @@ function Loans() {
           pageSize={pageSize}
           onPageChange={setCurrentPage}
           onPageSizeChange={handlePageSizeChange}
+          onCreateLoan={() => setShowNewLoanModal(true)}
         />
       )}
 

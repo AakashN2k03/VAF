@@ -28,7 +28,11 @@ const menuItems = [
   { name: "Backup & Recovery", icon: Database },
 ];
 
-function Dashboard({ onLogout }) {
+function Dashboard({ onLogout, loggedInUser }) {
+  // Get logged-in user details
+  const userName = loggedInUser?.name?.trim() || "User";
+  const userInitial = userName.charAt(0).toUpperCase();
+
   // Restore the previously selected page
   const [activeMenu, setActiveMenu] = useState(() => {
     const savedMenu = localStorage.getItem("activeMenu");
@@ -127,7 +131,11 @@ function Dashboard({ onLogout }) {
             </p>
           </div>
 
-          <button className="md:hidden" onClick={() => setSidebarOpen(false)}>
+          <button
+            className="md:hidden"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+          >
             <X size={22} />
           </button>
         </div>
@@ -162,13 +170,12 @@ function Dashboard({ onLogout }) {
         {/* Sidebar Profile */}
         <div className="border-t border-slate-200 p-4">
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium">
-              A
+            <div className="w-12 h-12 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium uppercase">
+              {userInitial}
             </div>
 
-            <div>
-              <p className="font-semibold text-sm">Arun</p>
-              <p className="text-xs text-slate-400 mt-0.5">Owner</p>
+            <div className="min-w-0">
+              <p className="font-semibold text-sm truncate">{userName}</p>
             </div>
           </div>
 
@@ -191,6 +198,7 @@ function Dashboard({ onLogout }) {
             <button
               className="md:hidden text-slate-600"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open sidebar"
             >
               <Menu size={23} />
             </button>
@@ -199,27 +207,14 @@ function Dashboard({ onLogout }) {
           </div>
 
           <div className="flex items-center gap-4 md:gap-6">
-            {/* Search */}
-            {activeMenu !== "Customers" && (
-              <div className="hidden sm:flex items-center gap-2 border border-slate-300 rounded-xl px-3.5 h-12 w-48 md:w-60">
-                <Search size={19} className="text-slate-400" />
-
-                <input
-                  type="text"
-                  placeholder="Find a customer"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full outline-none text-sm bg-transparent placeholder:text-slate-400"
-                />
-              </div>
-            )}
-
             {/* Profile */}
             <button
-              className="w-11 h-11 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium"
-              onClick={() => alert("Owner profile")}
+              className="w-11 h-11 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium uppercase"
+              onClick={() => alert(`${userName} profile`)}
+              aria-label={`${userName} profile`}
+              title={userName}
             >
-              A
+              {userInitial}
             </button>
           </div>
         </header>

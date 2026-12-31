@@ -19,7 +19,7 @@ function Login({ onLoginSuccess }) {
       const data = await loginUser(email, password);
 
       if (data.success) {
-        onLoginSuccess(data.staff);
+        onLoginSuccess(data.data);
       } else {
         setError(data.message || "Login failed");
       }

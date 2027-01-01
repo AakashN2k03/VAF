@@ -115,6 +115,10 @@ export const getDashboardKpis = async () => {
 // RECENT PAYMENTS
 // ==========================================
 
+// ==========================================
+// RECENT PAYMENTS
+// ==========================================
+
 export const getRecentPayments = async () => {
   const payments = await prisma.loanPayment.findMany({
     take: 10,
@@ -126,6 +130,7 @@ export const getRecentPayments = async () => {
     select: {
       id: true,
       amountPaid: true,
+      lateFeePaid: true, // Include late fee paid
       paymentDate: true,
       paymentMode: true,
 

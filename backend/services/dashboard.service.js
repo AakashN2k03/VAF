@@ -26,6 +26,10 @@ export const fetchDashboardKpis = async () => {
 // RECENT PAYMENTS
 // ==========================================
 
+// ==========================================
+// RECENT PAYMENTS
+// ==========================================
+
 export const fetchRecentPayments = async () => {
   const payments = await getRecentPayments();
 
@@ -35,6 +39,7 @@ export const fetchRecentPayments = async () => {
     customerName: payment.loan.customer.name,
     loanNo: payment.loan.loanNo,
     amountPaid: payment.amountPaid,
+    lateFeePaid: payment.lateFeePaid,
     paymentDate: payment.paymentDate,
     paymentMode: payment.paymentMode,
   }));

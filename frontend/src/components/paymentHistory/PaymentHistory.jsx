@@ -369,10 +369,10 @@ function PaymentHistory() {
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-4 py-3 font-medium">Customer</th>
-                <th className="px-4 py-3 font-medium">Customer ID</th>
                 <th className="px-4 py-3 font-medium">Loan Number</th>
                 <th className="px-4 py-3 font-medium">Payment Date</th>
                 <th className="px-4 py-3 font-medium">Method</th>
+                <th className="px-4 py-3 font-medium text-right">Late Fee</th>
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
               </tr>
             </thead>
@@ -440,10 +440,6 @@ function PaymentHistory() {
                     </td>
 
                     <td className="px-4 py-4 text-slate-500">
-                      {payment.loan.customer.id}
-                    </td>
-
-                    <td className="px-4 py-4 text-slate-500">
                       {payment.loan.loanNo}
                     </td>
 
@@ -461,6 +457,10 @@ function PaymentHistory() {
                       >
                         {payment.paymentMode === "GPAY" ? "GPay" : "Cash"}
                       </span>
+                    </td>
+
+                    <td className="px-4 py-4 text-right text-slate-600">
+                      {formatCurrency(Number(payment.lateFeePaid || 0))}
                     </td>
 
                     <td className="px-4 py-4 text-right font-semibold text-[#10182D]">

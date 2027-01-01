@@ -57,13 +57,13 @@ function RecentPayments({ onViewAll }) {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left min-w-[600px]">
+        <table className="w-full text-left min-w-[650px]">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-6 py-4 font-medium">Customer</th>
-              <th className="px-6 py-4 font-medium">Customer ID</th>
               <th className="px-6 py-4 font-medium">Date</th>
               <th className="px-6 py-4 font-medium">Method</th>
+              <th className="px-6 py-4 font-medium text-right">Late Fee</th>
               <th className="px-6 py-4 font-medium text-right">Amount</th>
             </tr>
           </thead>
@@ -95,10 +95,6 @@ function RecentPayments({ onViewAll }) {
                   </td>
 
                   <td className="px-6 py-4 text-slate-500">
-                    {payment.customerId}
-                  </td>
-
-                  <td className="px-6 py-4 text-slate-500">
                     {formatDate(payment.paymentDate)}
                   </td>
 
@@ -108,6 +104,10 @@ function RecentPayments({ onViewAll }) {
                         ? "GPay"
                         : payment.paymentMode}
                     </span>
+                  </td>
+
+                  <td className="px-6 py-4 text-right text-slate-600">
+                    {formatCurrency(Number(payment.lateFeePaid || 0))}
                   </td>
 
                   <td className="px-6 py-4 text-right font-semibold">

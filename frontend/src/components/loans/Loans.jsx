@@ -7,7 +7,7 @@ import LoanRecords from "./LoanRecords";
 import api from "../../services/api.js";
 
 function Loans() {
-  // Modal state
+  // New Loan Modal state
   const [showNewLoanModal, setShowNewLoanModal] = useState(false);
 
   // Customer data
@@ -46,6 +46,11 @@ function Loans() {
   // Loan creation state
   const [creatingLoan, setCreatingLoan] = useState(false);
   const [loanError, setLoanError] = useState("");
+
+  // Loan stopping state
+  const [stoppingLoan, setStoppingLoan] = useState(false);
+  const [stopLoanError, setStopLoanError] = useState("");
+  const [stopLoanSuccess, setStopLoanSuccess] = useState("");
 
   // Fetch customers
   const fetchCustomers = async () => {
@@ -129,6 +134,32 @@ function Loans() {
     }
   };
 
+  // Stop loan using PATCH API
+  const handleStopLoan = async (loanId, reason) => {
+    try {
+      setStoppingLoan(true);
+      setStopLoanError("");
+      setStopLoanSuccess("");
+
+      const response = await api.patch(`/api/loans/${loanId}/stop`, {
+        reason,
+      });
+
+      setStopLoanSuccess(response.data.message || "Loan stopped successfully.");
+
+      // Refresh loan records after successful cancellation
+      await fetchLoans();
+
+      return true;
+    } catch (error) {
+      setStopLoanError(error.response?.data?.message || "Failed to stop loan.");
+
+      return false;
+    } finally {
+      setStoppingLoan(false);
+    }
+  };
+
   // Update search and reset pagination
   const handleSearchChange = (value) => {
     setSearchTerm(value);
@@ -166,6 +197,20 @@ function Loans() {
         </div>
       )}
 
+      {/* Stop Loan Success */}
+      {stopLoanSuccess && (
+        <div className="bg-green-50 border border-green-200 text-green-700 rounded-xl p-4 text-sm">
+          {stopLoanSuccess}
+        </div>
+      )}
+
+      {/* Stop Loan Error */}
+      {stopLoanError && (
+        <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-4 text-sm">
+          {stopLoanError}
+        </div>
+      )}
+
       {/* Loan Records */}
       {loansLoading ? (
         <p className="text-sm text-slate-400">Loading loan records...</p>
@@ -182,6 +227,8 @@ function Loans() {
           onPageChange={setCurrentPage}
           onPageSizeChange={handlePageSizeChange}
           onCreateLoan={() => setShowNewLoanModal(true)}
+          onStopLoan={handleStopLoan}
+          stoppingLoan={stoppingLoan}
         />
       )}
 

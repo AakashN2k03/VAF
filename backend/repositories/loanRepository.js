@@ -217,10 +217,10 @@ export const getLoansByStaffId = async (
       0,
     );
 
-    const pendingAmount = Math.max(
-      0,
-      Number(loan.principalAmount) - paidAmount,
-    );
+    const pendingAmount =
+      loan.status === "ACTIVE"
+        ? Math.max(0, Number(loan.principalAmount) - paidAmount)
+        : 0;
 
     return {
       ...loan,
@@ -267,4 +267,85 @@ export const getLoansByStaffId = async (
       totalPending: Number(summary.totalPending.toFixed(2)),
     },
   };
+};
+
+// Stop an active loan and waive its remaining principal.
+export const stopLoan = async (loanId, reason, staffId) => {
+  return await prisma.$transaction(async (tx) => {
+    // 1. Lock the loan row to prevent concurrent operations.
+    const lockedLoan = await tx.$queryRaw`
+      SELECT id
+      FROM Loan
+      WHERE id = ${loanId}
+      FOR UPDATE
+    `;
+
+    if (lockedLoan.length === 0) {
+      throw new Error("Loan not found");
+    }
+
+    // 2. Fetch the loan and its payment history.
+    const loan = await tx.loan.findUnique({
+      where: {
+        id: loanId,
+      },
+      include: {
+        payments: {
+          select: {
+            installmentAmountPaid: true,
+          },
+        },
+      },
+    });
+
+    if (!loan) {
+      throw new Error("Loan not found");
+    }
+
+    // 3. Only active loans can be stopped.
+    if (loan.status !== "ACTIVE") {
+      throw new Error("Only active loans can be stopped");
+    }
+
+    // 4. Calculate principal already paid.
+    const principalPaidPaise = loan.payments.reduce(
+      (total, payment) =>
+        total + Math.round(Number(payment.installmentAmountPaid) * 100),
+      0,
+    );
+
+    // 5. Calculate remaining principal to waive.
+    const totalPrincipalPaise = Math.round(Number(loan.principalAmount) * 100);
+
+    const waivedAmountPaise = Math.max(
+      0,
+      totalPrincipalPaise - principalPaidPaise,
+    );
+
+    const waivedAmount = Number((waivedAmountPaise / 100).toFixed(2));
+
+    // 6. Update loan cancellation details.
+    return await tx.loan.update({
+      where: {
+        id: loanId,
+      },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        cancellationReason: reason.trim(),
+        cancelledById: staffId,
+        waivedAmount,
+      },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            serialNo: true,
+            name: true,
+            phone: true,
+          },
+        },
+      },
+    });
+  });
 };

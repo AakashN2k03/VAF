@@ -35,11 +35,6 @@ export const getDashboardKpis = async () => {
   const collectedToday = await prisma.loanPayment.aggregate({
     where: {
       paymentDate: todayRange,
-      loan: {
-        customer: {
-          isDeleted: false,
-        },
-      },
     },
     _sum: {
       amountPaid: true,
@@ -50,9 +45,6 @@ export const getDashboardKpis = async () => {
   const disbursedToday = await prisma.loan.aggregate({
     where: {
       createdAt: todayRange,
-      customer: {
-        isDeleted: false,
-      },
     },
     _sum: {
       disbursedAmount: true,
@@ -81,9 +73,6 @@ export const getDashboardKpis = async () => {
       },
       loan: {
         status: "ACTIVE",
-        customer: {
-          isDeleted: false,
-        },
       },
     },
     select: {
@@ -106,9 +95,6 @@ export const getDashboardKpis = async () => {
   const activeLoanCount = await prisma.loan.count({
     where: {
       status: "ACTIVE",
-      customer: {
-        isDeleted: false,
-      },
     },
   });
 
@@ -131,14 +117,6 @@ export const getDashboardKpis = async () => {
 
 export const getRecentPayments = async () => {
   const payments = await prisma.loanPayment.findMany({
-    where: {
-      loan: {
-        customer: {
-          isDeleted: false,
-        },
-      },
-    },
-
     take: 10,
 
     orderBy: {
@@ -207,10 +185,6 @@ export const getPendingCustomerLoans = async ({
 
     loan: {
       status: "ACTIVE",
-
-      customer: {
-        isDeleted: false,
-      },
     },
   };
 
@@ -318,9 +292,6 @@ export const getCollectionOverviewData = async (weekStart, weekEnd) => {
 
       loan: {
         status: "ACTIVE",
-        customer: {
-          isDeleted: false,
-        },
       },
     },
 
@@ -380,13 +351,6 @@ export const getLatePaymentsReceivedData = async (weekStart, weekEnd) => {
         gte: weekStart,
         lt: weekEnd,
       },
-
-      loan: {
-        status: "ACTIVE",
-        customer: {
-          isDeleted: false,
-        },
-      },
     },
 
     select: {
@@ -431,12 +395,6 @@ export const getWeeklyCollectionTrendsData = async (startDate, endDate) => {
       paymentDate: {
         gte: startDate,
         lt: endDate,
-      },
-
-      loan: {
-        customer: {
-          isDeleted: false,
-        },
       },
     },
 

@@ -1,4 +1,8 @@
-import { addLoan, getLoans } from "../services/loanService.js";
+import {
+  addLoan,
+  getLoans,
+  stopLoanForStaff,
+} from "../services/loanService.js";
 
 // Create loan controller
 export const createLoanController = async (req, res) => {
@@ -67,6 +71,35 @@ export const getLoansController = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message || "Failed to fetch loans",
+    });
+  }
+};
+
+// Stop an active loan
+export const stopLoanController = async (req, res) => {
+  try {
+    const loan = await stopLoanForStaff(
+      req.params.id,
+      req.body.reason,
+      req.staffId,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Loan stopped successfully",
+      data: loan,
+    });
+  } catch (error) {
+    const statusCode =
+      error.message === "Loan not found"
+        ? 404
+        : error.message === "Only active loans can be stopped"
+          ? 409
+          : 400;
+
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message || "Failed to stop loan",
     });
   }
 };

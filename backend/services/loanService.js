@@ -3,6 +3,7 @@ import {
   findCustomerById,
   findActiveLoanByCustomerId,
   getLoansByStaffId,
+  stopLoan,
 } from "../repositories/loanRepository.js";
 
 // Create a new loan
@@ -103,4 +104,26 @@ export const getLoans = async (
   status = "ALL",
 ) => {
   return await getLoansByStaffId(staffId, page, limit, search, status);
+};
+
+// Stop an active loan
+export const stopLoanForStaff = async (loanId, reason, staffId) => {
+  // 1. Validate loan ID
+  const id = Number(loanId);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error("Invalid loan ID");
+  }
+
+  // 2. Validate cancellation reason
+  if (typeof reason !== "string" || !reason.trim()) {
+    throw new Error("Cancellation reason is required");
+  }
+
+  if (reason.trim().length > 1000) {
+    throw new Error("Cancellation reason cannot exceed 1000 characters");
+  }
+
+  // 3. Stop the loan
+  return await stopLoan(id, reason.trim(), staffId);
 };

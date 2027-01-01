@@ -210,7 +210,6 @@ function Dashboard({ onLogout, loggedInUser }) {
             {/* Profile */}
             <button
               className="w-11 h-11 rounded-full bg-[#10182D] text-white flex items-center justify-center font-medium uppercase"
-              onClick={() => alert(`${userName} profile`)}
               aria-label={`${userName} profile`}
               title={userName}
             >

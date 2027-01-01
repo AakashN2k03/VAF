@@ -157,7 +157,7 @@ function Login({ onLoginSuccess }) {
                 </p>
               )}
 
-              {/* Forgot Password */}
+              {/* Forgot Password
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -168,7 +168,7 @@ function Login({ onLoginSuccess }) {
                 >
                   Forgot password?
                 </button>
-              </div>
+              </div> */}
 
               {/* Submit */}
               <button

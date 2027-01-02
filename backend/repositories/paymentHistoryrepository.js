@@ -117,6 +117,7 @@ export const getAllPaymentHistory = async ({
             select: {
               id: true,
               name: true,
+              serialNo: true,
             },
           },
         },

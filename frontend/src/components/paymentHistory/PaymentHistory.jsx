@@ -286,8 +286,8 @@ function PaymentHistory() {
 
             <input
               type="text"
-              placeholder="Search customer, ID or loan"
-              aria-label="Search customer, ID or loan"
+              placeholder="Search customer, serial no. or loan"
+              aria-label="Search customer, serial number or loan"
               value={search}
               onChange={handleSearchChange}
               className="w-full min-w-0 bg-transparent outline-none text-sm placeholder:text-slate-400 pr-5"
@@ -368,8 +368,8 @@ function PaymentHistory() {
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
+                <th className="px-4 py-3 font-medium">Serial No.</th>
                 <th className="px-4 py-3 font-medium">Customer</th>
-                <th className="px-4 py-3 font-medium">Loan Number</th>
                 <th className="px-4 py-3 font-medium">Payment Date</th>
                 <th className="px-4 py-3 font-medium">Method</th>
                 <th className="px-4 py-3 font-medium text-right">Late Fee</th>
@@ -435,12 +435,12 @@ function PaymentHistory() {
                     key={payment.id}
                     className="border-b border-slate-100 hover:bg-slate-50"
                   >
-                    <td className="px-4 py-4 font-medium text-[#10182D]">
-                      {payment.loan.customer.name}
+                    <td className="px-4 py-4 text-slate-500">
+                      {payment.loan?.customer?.serialNo || "-"}
                     </td>
 
-                    <td className="px-4 py-4 text-slate-500">
-                      {payment.loan.loanNo}
+                    <td className="px-4 py-4 font-medium text-[#10182D]">
+                      {payment.loan?.customer?.name || "-"}
                     </td>
 
                     <td className="px-4 py-4 text-slate-500">

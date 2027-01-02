@@ -31,13 +31,14 @@ const getTodayISTRange = () => {
 export const getDashboardKpis = async () => {
   const todayRange = getTodayISTRange();
 
-  // 1. Total amount collected today
+  // 1. Total instalment amount collected today
+  // Excludes late fees and online charges.
   const collectedToday = await prisma.loanPayment.aggregate({
     where: {
       paymentDate: todayRange,
     },
     _sum: {
-      amountPaid: true,
+      installmentAmountPaid: true,
     },
   });
 
@@ -52,9 +53,8 @@ export const getDashboardKpis = async () => {
   });
 
   // 3. Calculate total amount yet to collect.
-  // Includes pending instalments due today or earlier.
-  // Includes both Monday and Wednesday customers.
-  // Applies a flat ₹200 late fee per pending instalment.
+  // Includes pending instalment amounts due today or earlier.
+  // Excludes late fees and online charges.
 
   const todayInIndia = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -77,19 +77,13 @@ export const getDashboardKpis = async () => {
     },
     select: {
       amountDue: true,
-      lateFee: true,
     },
   });
 
-  const yetToCollect = pendingInstallments.reduce((total, installment) => {
-    const calculatedLateFee = new Prisma.Decimal(200);
-
-    const applicableLateFee = installment.lateFee.greaterThan(calculatedLateFee)
-      ? installment.lateFee
-      : calculatedLateFee;
-
-    return total.plus(installment.amountDue).plus(applicableLateFee);
-  }, new Prisma.Decimal(0));
+  const yetToCollect = pendingInstallments.reduce(
+    (total, installment) => total.plus(installment.amountDue),
+    new Prisma.Decimal(0),
+  );
 
   // 4. Total active loans
   const activeLoanCount = await prisma.loan.count({
@@ -100,7 +94,7 @@ export const getDashboardKpis = async () => {
 
   return {
     totalCollectedToday:
-      collectedToday._sum.amountPaid || new Prisma.Decimal(0),
+      collectedToday._sum.installmentAmountPaid || new Prisma.Decimal(0),
 
     totalDisbursedToday:
       disbursedToday._sum.disbursedAmount || new Prisma.Decimal(0),
@@ -110,10 +104,6 @@ export const getDashboardKpis = async () => {
     activeLoans: activeLoanCount,
   };
 };
-
-// ==========================================
-// RECENT PAYMENTS
-// ==========================================
 
 // ==========================================
 // RECENT PAYMENTS
@@ -130,7 +120,7 @@ export const getRecentPayments = async () => {
     select: {
       id: true,
       amountPaid: true,
-      lateFeePaid: true, // Include late fee paid
+      lateFeePaid: true,
       paymentDate: true,
       paymentMode: true,
 

@@ -159,7 +159,7 @@ function CollectionOverview() {
         renderCollectionDay(collectionData.wednesday, "Wednesday Collection")}
 
       {/* Late Payments Received */}
-      <div className="border-t border-slate-100 pt-5 mt-2">
+      {/* <div className="border-t border-slate-100 pt-5 mt-2">
         <div className="flex items-center gap-2 mb-4">
           <div className="p-2 bg-amber-50 rounded-lg">
             <TrendingUp size={17} className="text-amber-600" />
@@ -199,7 +199,7 @@ function CollectionOverview() {
             </p>
           </div>
         </div>
-      </div>
+      </div> */}
     </div>
   );
 }

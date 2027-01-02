@@ -37,7 +37,6 @@ function LoanRecords({
 }) {
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [cancellationReason, setCancellationReason] = useState("");
-
   const [modalError, setModalError] = useState("");
 
   const tabs = [
@@ -54,14 +53,12 @@ function LoanRecords({
 
   const endRecord = Math.min(currentPage * pageSize, totalRecords);
 
-  // Open stop loan confirmation modal
   const handleOpenStopModal = (loan) => {
     setSelectedLoan(loan);
     setCancellationReason("");
     setModalError("");
   };
 
-  // Close stop loan confirmation modal
   const handleCloseStopModal = () => {
     if (stoppingLoan) return;
 
@@ -70,7 +67,6 @@ function LoanRecords({
     setModalError("");
   };
 
-  // Confirm loan cancellation
   const handleConfirmStopLoan = async () => {
     if (!cancellationReason.trim()) {
       setModalError("Please enter a reason for stopping this loan.");
@@ -82,6 +78,7 @@ function LoanRecords({
       return;
     }
 
+    // Keep the actual loan ID for the backend API.
     const success = await onStopLoan(
       selectedLoan.id,
       cancellationReason.trim(),
@@ -166,7 +163,7 @@ function LoanRecords({
           <table className="w-full text-left">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
               <tr>
-                <th className="px-5 py-4">Loan ID</th>
+                <th className="px-5 py-4"> Serial No.</th>
                 <th className="px-5 py-4">Customer</th>
                 <th className="px-5 py-4">Loan Amount</th>
                 <th className="px-5 py-4">Disbursed</th>
@@ -181,10 +178,10 @@ function LoanRecords({
               {loans.length > 0 ? (
                 loans.map((loan) => (
                   <tr key={loan.id} className="hover:bg-slate-50 transition">
-                    {/* Loan ID */}
+                    {/* Customer Serial Number */}
                     <td className="px-5 py-4">
                       <span className="font-semibold text-[#172554] text-sm">
-                        {loan.loanNo}
+                        {loan.customer?.serialNo || "-"}
                       </span>
 
                       <p className="text-xs text-slate-400 mt-1">
@@ -199,7 +196,7 @@ function LoanRecords({
                       </p>
 
                       <p className="text-xs text-slate-400 mt-1">
-                        {loan.customer?.serialNo || "-"}
+                        {loan.customer?.phone || "-"}
                       </p>
                     </td>
 
@@ -352,14 +349,16 @@ function LoanRecords({
               {/* Loan Information */}
               <div className="space-y-3">
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Loan ID</span>
+                  <span className="text-slate-500">Customer Serial No.</span>
+
                   <span className="font-semibold text-slate-800">
-                    {selectedLoan.loanNo}
+                    {selectedLoan.customer?.serialNo || "-"}
                   </span>
                 </div>
 
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">Customer</span>
+
                   <span className="font-semibold text-slate-800">
                     {selectedLoan.customer?.name || "-"}
                   </span>
@@ -367,6 +366,7 @@ function LoanRecords({
 
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">Remaining principal</span>
+
                   <span className="font-bold text-red-600">
                     {formatCurrency(selectedLoan.pendingAmount)}
                   </span>

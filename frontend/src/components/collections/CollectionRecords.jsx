@@ -27,7 +27,7 @@ function CollectionRecords({
         <table className="w-full text-left min-w-[900px]">
           <thead className="text-sm text-slate-500 border-b border-slate-100">
             <tr>
-              <th className="px-5 py-4 font-medium">Card No.</th>
+              <th className="px-5 py-4 font-medium">Serial No.</th>
               <th className="px-5 py-4 font-medium">Customer</th>
               <th className="px-5 py-4 font-medium">Phone</th>
               <th className="px-5 py-4 font-medium">Weekly Due</th>
